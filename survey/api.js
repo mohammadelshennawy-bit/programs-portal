@@ -12,7 +12,8 @@
   root.SurveyAdminApi = function () {
     const sb = root.supabase.createClient(URL_, KEY, { auth: { storageKey: 'programs-admin', persistSession: true, detectSessionInUrl: true, flowType: 'pkce' } });
     const rpc = async (n, a) => { const { data, error } = await sb.rpc(n, a || {}); if (error) throw new Error(error.message); return data; };
-    return { sb, owner: () => rpc('is_app_owner'), get: () => rpc('survey_admin_get'),
+    return { sb, access: async () => { try { return await rpc('survey_access'); } catch (e) { return await rpc('is_app_owner') ? 'owner' : null; } },
+      viewer: (e, on) => rpc('survey_viewer_set', { p_email: e, p_on: on }), get: () => rpc('survey_admin_get'),
       set: (p, x) => rpc('survey_admin_set', { p_program: p, p_set: x }), show: list => rpc('survey_admin_show', { p_programs: list }),
       content: (p, c) => rpc('survey_admin_content', { p_program: p, p_content: c }),
       exclude: (id, v) => rpc('survey_admin_exclude', { p_id: id, p_excluded: v }), invite: rows => rpc('survey_invite_add', { p_rows: rows }), sent: id => rpc('survey_invite_sent', { p_id: id }), uninvite: id => rpc('survey_invite_delete', { p_id: id }) };
