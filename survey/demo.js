@@ -26,7 +26,7 @@
       else if (q.type === 'text' && R() < .12) a[q.id] = pick(SUG[form], [1, 1, 1]); }); });
     return a;
   }
-  const data = { programs: [{ program: 'agro', visible: true, emp_open: true, stu_open: true, phase: 'main', emp_target: 70, stu_target: 385, min_cohort: 15, content: null, rev: 0 }, { program: 'sema', visible: true, emp_open: true, stu_open: true, phase: 'main', emp_target: 70, stu_target: 385, min_cohort: 20, content: null, rev: 0 }], responses: [], invites: [] };
+  const data = { programs: [{ program: 'agro', visible: true, emp_open: true, stu_open: true, phase: 'main', emp_target: 70, stu_target: 385, min_cohort: null, content: null, rev: 0 }, { program: 'sema', visible: true, emp_open: true, stu_open: true, phase: 'main', emp_target: 70, stu_target: 385, min_cohort: null, content: null, rev: 0 }], responses: [], invites: [] };
   const now = Date.now(); let k = 0;
   [['agro', 'emp', 38], ['agro', 'stu', 142], ['sema', 'emp', 46], ['sema', 'stu', 214]].forEach(([p, f, n]) => { for (let i = 0; i < n; i++) data.responses.push({ id: 'd' + (++k), program: p, form: f, answers: one(p, f), source: pick(['wa', 'fb', 'mail', 'uni', 'visit'], f === 'emp' ? [3, 0, 5, 1, 4] : [6, 5, 1, 4, .5]), secs: Math.round((f === 'emp' ? 400 : 330) + R() * 500), version: 1, phase: 'main', at: new Date(now - Math.pow(R(), 1.3) * 17 * 864e5).toISOString(), excluded: false }); });
   data.responses.sort((x, y) => x.at < y.at ? 1 : -1);
