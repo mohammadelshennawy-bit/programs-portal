@@ -11,7 +11,9 @@ create table if not exists public.survey_programs (
   emp_target int not null default 70 check (emp_target between 1 and 100000),
   stu_target int not null default 385 check (stu_target between 1 and 100000),
   min_cohort int check (min_cohort between 1 and 1000),
+  content jsonb, rev int not null default 0,       -- تصحيح المدير للأسئلة، وnull يعني النص الأصلي
   updated_at timestamptz not null default now());
+alter table public.survey_programs add column if not exists content jsonb, add column if not exists rev int not null default 0;
 insert into public.survey_programs (program) values ('agro'), ('sema') on conflict (program) do nothing;
 
 create table if not exists public.survey_responses (
@@ -40,7 +42,7 @@ revoke all on public.survey_programs, public.survey_responses, public.survey_inv
 create or replace function public.survey_status(p_code text default null)
 returns json language sql stable security definer set search_path = public as $$
   select json_build_object(
-    'programs', coalesce((select json_agg(json_build_object('program', program, 'emp', emp_open, 'stu', stu_open) order by program) from survey_programs where visible), '[]'::json),
+    'programs', coalesce((select json_agg(json_build_object('program', program, 'emp', emp_open, 'stu', stu_open, 'content', content, 'rev', rev) order by program) from survey_programs where visible), '[]'::json),
     'used', coalesce((select to_json(answered) from survey_invites where code = upper(p_code)), '[]'::json));
 $$;
 
@@ -96,6 +98,20 @@ begin
   return found;
 end $$;
 
+-- تصحيح الأسئلة من صفحة المدير. null يعيد النص الأصلي. يزيد rev في كل حفظ ويُسجَّل مع كل إجابة
+create or replace function public.survey_admin_content(p_program text, p_content jsonb)
+returns int language plpgsql security definer set search_path = public as $$
+declare n int;
+begin
+  if not coalesce(public.is_app_owner(), false) then raise exception 'not_owner'; end if;
+  if jsonb_typeof(p_content) = 'null' then p_content := null; end if;
+  if p_content is not null and (jsonb_typeof(p_content) <> 'object' or length(p_content::text) > 200000
+    or jsonb_typeof(p_content->'skills') is distinct from 'array' or jsonb_typeof(p_content->'card') is distinct from 'array'
+    or jsonb_typeof(p_content#>'{forms,emp,steps}') is distinct from 'array' or jsonb_typeof(p_content#>'{forms,stu,steps}') is distinct from 'array') then raise exception 'invalid_content'; end if;
+  update survey_programs set content = p_content, rev = rev + 1, updated_at = now() where program = p_program returning rev into n;
+  return n;
+end $$;
+
 create or replace function public.survey_admin_exclude(p_id uuid, p_excluded boolean)
 returns boolean language plpgsql security definer set search_path = public as $$
 begin
@@ -128,8 +144,8 @@ begin
   delete from survey_invites where id = p_id; return found;
 end $$;
 
-revoke execute on function public.survey_admin_get(), public.survey_admin_show(text[]), public.survey_admin_set(text, jsonb), public.survey_admin_exclude(uuid, boolean),
+revoke execute on function public.survey_admin_get(), public.survey_admin_show(text[]), public.survey_admin_set(text, jsonb), public.survey_admin_content(text, jsonb), public.survey_admin_exclude(uuid, boolean),
   public.survey_invite_add(jsonb), public.survey_invite_sent(uuid), public.survey_invite_delete(uuid) from public, anon;
 grant execute on function public.survey_status(text), public.survey_submit(text, text, uuid, jsonb, text, text, int, int) to anon, authenticated;
-grant execute on function public.survey_admin_get(), public.survey_admin_show(text[]), public.survey_admin_set(text, jsonb), public.survey_admin_exclude(uuid, boolean),
+grant execute on function public.survey_admin_get(), public.survey_admin_show(text[]), public.survey_admin_set(text, jsonb), public.survey_admin_content(text, jsonb), public.survey_admin_exclude(uuid, boolean),
   public.survey_invite_add(jsonb), public.survey_invite_sent(uuid), public.survey_invite_delete(uuid) to authenticated;
