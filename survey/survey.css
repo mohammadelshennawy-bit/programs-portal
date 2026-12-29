@@ -26,7 +26,7 @@ fieldset{border:0;padding:0;margin:28px 0 0}legend{font-weight:700;font-size:19p
 .ends{display:flex;justify-content:space-between;font-size:14px;color:var(--mut);margin-top:4px}
 .sk{border-top:1px solid var(--line);padding:16px 0}.sk h3{font-size:18px;margin-bottom:8px}.sk p{font-size:15px;color:var(--mut);margin:10px 0 5px}
 .gr{border-top:1px solid var(--line);padding:12px 0}.gr b{display:block;margin-bottom:6px}
-.miss legend,.miss>h3,.miss>b{color:var(--bad)}.miss::after{content:"لم تُجب عن هذا السؤال بعد";display:block;color:var(--bad);font-weight:700;font-size:15px;margin-top:6px}
+.miss legend,.miss>h3,.miss>b{color:var(--bad)}.sk.miss,.gr.miss{box-shadow:inset -4px 0 0 var(--bad);padding-inline-start:14px}.sk.miss[data-need=b]::after{content:"أجبت عن السؤال الأول، وبقي السؤال الثاني لهذه المهارة"}.sk.miss[data-need=b] [data-b]>p{color:var(--bad);font-weight:700}.miss::after{content:"لم تُجب عن هذا السؤال بعد";display:block;color:var(--bad);font-weight:700;font-size:15px;margin-top:6px}
 .nav{display:flex;gap:10px;justify-content:space-between;margin-top:34px}.nav .btn:last-child{flex:1;max-width:320px}
 .msg{padding:60px 0;text-align:center;display:grid;gap:14px;justify-items:center}.msg h2{font-size:30px}.err{color:var(--bad);font-weight:700;margin-top:14px}
 .ft{color:var(--mut);font-size:14px;text-align:center;margin-top:44px}
@@ -34,3 +34,4 @@ fieldset{border:0;padding:0;margin:28px 0 0}legend{font-weight:700;font-size:19p
 @media(max-width:480px){body{font-size:16px}.sc{gap:4px}}
 .lg{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0}.lg img{height:80px;width:auto;flex:none}.lg p{text-align:center;line-height:1.4;color:var(--mut)}.lg b{display:block;color:var(--ink);font-size:20px;font-weight:800}
 @media(max-width:480px){.lg img{height:64px}.lg b{font-size:17px}.lg p{font-size:15px}}
+button,label,.op,select{touch-action:manipulation;-webkit-tap-highlight-color:transparent}.op:active,.sc label:active span{border-color:var(--c);background:color-mix(in srgb,var(--c) 14%,#fff)}.btn:active{filter:brightness(.88)}.sc input:checked+span{background:var(--c)!important}

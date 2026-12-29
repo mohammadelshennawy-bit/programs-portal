@@ -12,7 +12,9 @@
 
   // بيانات التواصل يسجلها مدير الصفحة لكل برنامج
   const contact = c => { c = c || {}; const L = [c.name && esc(c.name), c.email && '<a href="mailto:' + esc(c.email) + '"><bdi dir="ltr">' + esc(c.email) + '</bdi></a>', c.phone && '<a href="tel:' + esc(c.phone.replace(/[^\d+]/g, '')) + '"><bdi dir="ltr">' + esc(c.phone) + '</bdi></a>'].filter(Boolean); return L.length ? '<br>للاستفسار: ' + L.join(' · ') : ''; };
+  let turn = 0; // رقم الشاشة المفتوحة: يوقف مستمع الشاشة السابقة
   function mount(el, opt) {
+    const mine = turn;
     const get = opt.preview ? () => null : load, put = opt.preview ? () => {} : keep, P = opt.def || S.live(S.programs[opt.program]), F = Object.assign({}, P.forms[opt.form]), KEY = 'survey-' + P.key + '-' + F.key + (opt.demo ? '-demo' : ''), DONE = KEY + '-done';
     const st = get(KEY) || { a: {}, step: -1, cid: uuid(), t0: 0 };
     // القناة معروفة من الرابط، فلا داعي للسؤال عنها
@@ -65,8 +67,8 @@
       el.innerHTML = '<div class="prog"><div><span>' + esc(s.t) + '</span><span>' + (st.step + 1) + ' من ' + L.length + '</span></div><i><b style="width:' + ((st.step + 1) / L.length * 100) + '%"></b></i></div>' +
         (s.note ? '<p class="note">' + esc(s.note) + '</p>' : '') + '<form novalidate>' + s.q.map(field).join('') + '<p class="err" role="alert" hidden></p><div class="nav"><button type="button" class="btn alt" id="svB">السابق</button><button class="btn" id="svN">' + (st.step === L.length - 1 ? 'إرسال الإجابات' : 'التالي') + '</button></div></form>' + foot;
       const f = el.querySelector('form'); sync(s);
-      f.addEventListener('change', e => { read(e.target, s); sync(s); save(); });
-      f.addEventListener('input', e => { const t = e.target; if (t.dataset.v || t.dataset.other || t.dataset.amt != null) { read(t, s); save(); } });
+      f.addEventListener('change', e => { read(e.target, s); sync(s); save(); recheck(s); });
+      f.addEventListener('input', e => { const t = e.target; if (t.dataset.v || t.dataset.other || t.dataset.amt != null) { read(t, s); save(); recheck(s); } });
       f.onsubmit = e => { e.preventDefault(); next(s); };
       el.querySelector('#svB').onclick = () => { if (opt.history) history.back(); else go(st.step - 1); };
     }
@@ -97,7 +99,7 @@
       const bad = [];
       vis(s).forEach(q => { const v = a[q.id], fs = el.querySelector('[data-q="' + q.id + '"]'); if (q.opt) return;
         if (q.type === 'skills') P.skills.forEach(k => { const c = (v || {})[k[0]] || []; if (c[0] == null || (q.b && c[0] >= 3 && c[1] == null)) bad.push(fs.querySelector('[data-sk="' + k[0] + '"]')); });
-        else if (q.type === 'grid') { if (q.rows.some(r => !(v || {})[r[0]])) bad.push(fs); }
+        else if (q.type === 'grid') q.rows.forEach(r => { if (!(v || {})[r[0]]) bad.push(fs.querySelector('[data-row="' + r[0] + '"]')); });
         else if (v == null || v === '' || (Array.isArray(v) && !v.length)) bad.push(fs); });
       return bad;
     }
@@ -105,10 +107,24 @@
     function clean() {
       const o = {}; steps().forEach(s => vis(s).forEach(q => { if (a[q.id] != null && a[q.id] !== '') o[q.id] = a[q.id]; if (q.other && [].concat(a[q.id] || []).includes('other') && a[q.id + '_t']) o[q.id + '_t'] = a[q.id + '_t']; if (q.amt && a[q.id + '_n']) o[q.id + '_n'] = a[q.id + '_n']; })); return o;
     }
-    async function next(s) {
+    // ما يراه المجيب مختارًا هو المرجع، حتى لو فات المتصفح إبلاغنا به
+    function harvest(s) {
+      el.querySelectorAll('input[type=radio]:checked').forEach(t => { if (!t.closest('fieldset').hidden) read(t, s); });
+      s.q.filter(q => q.type === 'many').forEach(q => { const c = [...el.querySelectorAll('[data-q="' + q.id + '"] input[type=checkbox]:checked')].map(x => x.value); if (c.length) a[q.id] = c; });
+      el.querySelectorAll('[data-v],[data-other],[data-amt]').forEach(t => read(t, s)); sync(s); save();
+    }
+    function flag(s) {
       el.querySelectorAll('.miss').forEach(x => x.classList.remove('miss'));
-      const bad = missing(s), er = el.querySelector('.err');
-      if (bad.length) { bad.forEach(x => x.classList.add('miss')); er.hidden = false; er.textContent = bad.length === 1 ? 'بقي سؤال واحد في هذه الصفحة.' : 'بقي ' + bad.length + ' أسئلة في هذه الصفحة.'; bad[0].scrollIntoView({ block: 'center' }); const i = bad[0].querySelector('input,select,textarea'); if (i) i.focus({ preventScroll: true }); return; }
+      const bad = missing(s), er = el.querySelector('.err'), n = bad.length;
+      bad.forEach(x => { x.classList.add('miss'); if (x.dataset.sk) x.dataset.need = ((a.sk || {})[x.dataset.sk] || [])[0] == null ? '' : 'b'; });
+      er.hidden = !n; er.textContent = n === 1 ? 'بقيت إجابة واحدة في هذه الصفحة، وهي معلّمة بالأحمر.' : n === 2 ? 'بقيت إجابتان في هذه الصفحة، وهما معلّمتان بالأحمر.' : 'بقي في هذه الصفحة إجابات ناقصة عددها ' + n + '، وهي معلّمة بالأحمر.';
+      return bad;
+    }
+    // بعد ظهور التنبيه تتحدث الرسالة مع كل إجابة، ولا تبقى رسالة قديمة
+    const recheck = s => { if (el.querySelector('.miss')) flag(s); else { const er = el.querySelector('.err'); if (er) er.hidden = true; } };
+    async function next(s) {
+      harvest(s); const bad = flag(s), er = el.querySelector('.err');
+      if (bad.length) { bad[0].scrollIntoView({ block: 'center' }); const i = bad[0].querySelector((bad[0].dataset.need === 'b' ? '[data-b] ' : '') + 'input,' + (bad[0].dataset.need === 'b' ? '[data-b] ' : '') + 'select,textarea'); if (i) i.focus({ preventScroll: true }); return; }
       if (st.step < steps().length - 1) return go(st.step + 1);
       if (busy) return; busy = true; const b = el.querySelector('#svN'); b.disabled = true; b.textContent = 'جارٍ الإرسال…'; er.hidden = true;
       try {
@@ -125,16 +141,17 @@
       const b = el.querySelector('#svO'); if (b) b.onclick = () => opt.nav({ program: o, form: F.key }); if (opt.onDone) opt.onDone();
     }
     if (get(DONE)) { thanks(); el.querySelector('h2').textContent = 'سبق أن أرسلت إجابتك عن هذا البرنامج من هذا الجهاز'; return; }
-    if (opt.history) { history.replaceState({ sv: -1 }, ''); root.addEventListener('popstate', e => { if (!alive) return; const n = (e.state || {}).sv; if (typeof n === 'number') go(n, true); }); }
+    if (opt.history) { history.replaceState({ sv: -1 }, ''); root.addEventListener('popstate', e => { if (!alive || mine !== turn) return; const n = (e.state || {}).sv; if (typeof n === 'number') go(n, true); }); }
     st.step = -1; start();
   }
 
   /* المدخل: يسأل القاعدة عمّا هو معروض، ثم يعرض الاختيار أو يفتح الاستبانة مباشرة */
   async function open(el, opt) {
     const say = (t, d, b) => { el.className = 'sv'; el.innerHTML = HEAD + '<div class="msg"><h2>' + esc(t) + '</h2><p>' + esc(d) + '</p>' + (b ? '<button class="btn">' + b + '</button>' : '') + '</div>'; };
-    el.className = 'sv'; el.innerHTML = '<div class="msg"><p>جارٍ الفتح…</p></div>';
-    let r; try { r = await opt.api.status(opt.code); } catch (e) { say('تعذر فتح الاستبيان', 'تأكد من الإنترنت ثم أعد المحاولة.', 'إعادة المحاولة'); el.querySelector('button').onclick = () => open(el, opt); return; }
-    r.programs = r.programs.filter(p => S.programs[p.program]); const LP = {}; r.programs.forEach(p => { LP[p.program] = S.live(S.def(p.program, p.content)); });
+    turn++; const mine = turn; let r = opt.status;
+    if (!r) { el.className = 'sv'; el.innerHTML = HEAD + '<div class="msg"><p>جارٍ الفتح…</p></div>'; }
+    try { if (!r) r = await opt.api.status(opt.code); if (mine !== turn) return; if (opt.onStatus) opt.onStatus(r); } catch (e) { say('تعذر فتح الاستبيان', 'تأكد من الإنترنت ثم أعد المحاولة.', 'إعادة المحاولة'); el.querySelector('button').onclick = () => open(el, opt); return; }
+    r = Object.assign({}, r, { programs: r.programs.filter(p => S.programs[p.program]) }); const LP = {}; r.programs.forEach(p => { LP[p.program] = S.live(S.def(p.program, p.content)); });
     const form = ['emp', 'stu'].includes(opt.form) ? opt.form : null, used = r.used || [];
     const on = r.programs.filter(p => S.programs[p.program] && (form ? p[form] : p.emp || p.stu)).filter(p => !(form === 'emp' && used.includes(p.program)));
     if (!on.length) return used.length ? say('سبق استخدام رابط الدعوة هذا', 'شكرًا لمشاركة جهتكم.') : say('الاستبيان غير متاح الآن', 'لم يبدأ استقبال الإجابات بعد، أو انتهت مدته.');

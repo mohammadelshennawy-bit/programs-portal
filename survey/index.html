@@ -6,18 +6,25 @@
 <title>استبيان برامج الدراسات العليا المقترحة</title>
 <meta name="description" content="استبيان لقياس الحاجة إلى برامج دراسات عليا مقترحة بمعهد الدراسات والبحوث البيئية، جامعة مدينة السادات">
 <link rel="icon" type="image/svg+xml" href="../img/icon.svg">
-<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://uakmtakkctlkjvuityug.supabase.co" crossorigin>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="survey.css?v=4">
+<link rel="stylesheet" href="survey.css?v=6">
 </head>
 <body>
 <main id="sv" class="sv"></main>
-<script src="questions.js?v=4"></script><script src="api.js?v=4"></script><script src="app.js?v=4"></script>
+<script src="questions.js?v=6"></script><script src="api.js?v=6"></script><script src="app.js?v=6"></script>
 <script>
 (function () {
-  const p = new URLSearchParams(location.search), g = k => (p.get(k) || '').slice(0, 20) || null;
-  SurveyApp.open(document.getElementById('sv'), { api: SurveyApi, program: g('p'), form: g('f'), src: g('s'), code: g('c'), history: true,
-    nav: x => { const n = new URLSearchParams(location.search); [['p', x.program], ['f', x.form]].forEach(([k, v]) => v ? n.set(k, v) : n.delete(k)); location.search = n; } });
+  // الانتقال بين الشاشات داخل الصفحة نفسها، دون إعادة تحميلها
+  const el = document.getElementById('sv'); let status = null, at = '';
+  function run() {
+    const p = new URLSearchParams(location.search), g = k => (p.get(k) || '').slice(0, 20) || null; at = location.search;
+    SurveyApp.open(el, { api: SurveyApi, program: g('p'), form: g('f'), src: g('s'), code: g('c'), history: true, status, onStatus: r => { status = r; }, onDone: () => { if (g('c')) status = null; },
+      nav: x => { const n = new URLSearchParams(location.search); [['p', x.program], ['f', x.form]].forEach(([k, v]) => v ? n.set(k, v) : n.delete(k)); const q = n.toString(); history.pushState({ nav: 1 }, '', location.pathname + (q ? '?' + q : '')); run(); scrollTo(0, 0); } });
+  }
+  addEventListener('popstate', () => { if (location.search !== at) { run(); scrollTo(0, 0); } });
+  run();
 })();
 </script>
 </body>
