@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>استبانة برنامج الإدارة البيئية المستدامة في الزراعة</title>
-<meta name="description" content="استبانة لقياس الحاجة إلى برنامج دراسات عليا مقترح بمعهد الدراسات والبحوث البيئية، جامعة مدينة السادات">
+<title>استبيان برامج الدراسات العليا المقترحة</title>
+<meta name="description" content="استبيان لقياس الحاجة إلى برامج دراسات عليا مقترحة بمعهد الدراسات والبحوث البيئية، جامعة مدينة السادات">
 <link rel="icon" type="image/svg+xml" href="../img/icon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
@@ -15,11 +15,9 @@
 <script src="questions.js?v=1"></script><script src="api.js?v=1"></script><script src="app.js?v=1"></script>
 <script>
 (function () {
-  const p = new URLSearchParams(location.search), f = p.get('f'), el = document.getElementById('sv'), P = SURVEY.PROGRAM;
-  if (SURVEY.forms[f]) { document.title = SURVEY.forms[f].title + ' — ' + P.name; return SurveyApp.mount(el, { form: f, api: SurveyApi, src: (p.get('s') || '').slice(0, 20) || null, code: (p.get('c') || '').slice(0, 20) || null, history: true }); }
-  const s = p.get('s') ? '&s=' + encodeURIComponent(p.get('s')) : '';
-  el.innerHTML = '<div class="band"><small>' + P.org + '</small><h1>' + P.name + '</h1><small>استبانة عن برنامج دراسات عليا مقترح</small></div><p class="lead">اختر الاستبانة التي تناسبك.</p><nav class="pick">' +
-    Object.values(SURVEY.forms).map(x => '<a href="?f=' + x.key + s + '"><b>' + x.title + '</b><span>' + x.who + '</span></a>').join('') + '</nav>';
+  const p = new URLSearchParams(location.search), g = k => (p.get(k) || '').slice(0, 20) || null;
+  SurveyApp.open(document.getElementById('sv'), { api: SurveyApi, program: g('p'), form: g('f'), src: g('s'), code: g('c'), history: true,
+    nav: x => { const n = new URLSearchParams(location.search); [['p', x.program], ['f', x.form]].forEach(([k, v]) => v ? n.set(k, v) : n.delete(k)); location.search = n; } });
 })();
 </script>
 </body>

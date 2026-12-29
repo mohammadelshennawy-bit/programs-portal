@@ -1,65 +1,70 @@
 -- =====================================================================
---  استبيانات «الإدارة البيئية المستدامة في الزراعة» — مشروع mishkatapps-budget
+--  استبيانات البرامج المقترحة (الزراعة الإيكولوجية، والإدارة البيئية المستدامة) — مشروع mishkatapps-budget
 --  شغّل الملف كاملًا مرة واحدة من SQL Editor. لا يغيّر أي جدول موجود، ويمكن تكراره.
---  يعتمد على الدالة الموجودة public.is_app_owner(). الاستبانتان مغلقتان حتى تفتحهما من صفحة النتائج.
+--  يعتمد على الدالة الموجودة public.is_app_owner(). لا يظهر أي برنامج للناس حتى تعرضه من صفحة المدير.
 -- =====================================================================
-create table if not exists public.survey_settings (
-  form text primary key check (form in ('emp', 'stu')),
-  is_open boolean not null default false,
+create table if not exists public.survey_programs (
+  program text primary key check (program in ('agro', 'sema')),
+  visible boolean not null default false,          -- يعرضه المدير أو يخفيه
+  emp_open boolean not null default true, stu_open boolean not null default true,
   phase text not null default 'pilot' check (phase in ('pilot', 'main')),
-  target int not null default 100 check (target between 1 and 100000),
+  emp_target int not null default 70 check (emp_target between 1 and 100000),
+  stu_target int not null default 385 check (stu_target between 1 and 100000),
   min_cohort int check (min_cohort between 1 and 1000),
   updated_at timestamptz not null default now());
-insert into public.survey_settings (form, target) values ('emp', 70), ('stu', 385) on conflict (form) do nothing;
+insert into public.survey_programs (program) values ('agro'), ('sema') on conflict (program) do nothing;
 
 create table if not exists public.survey_responses (
   id uuid primary key default gen_random_uuid(),
-  form text not null references public.survey_settings(form),
-  cid uuid not null,                       -- معرّف عشوائي يمنع تكرار الإرسال، ولا يدل على الشخص
+  program text not null references public.survey_programs(program),
+  form text not null check (form in ('emp', 'stu')),
+  cid uuid not null,                               -- معرّف عشوائي يمنع تكرار الإرسال، ولا يدل على الشخص
   answers jsonb not null,
   source text, secs int, version int, phase text not null,
   at timestamptz not null default now(),
   excluded boolean not null default false,
-  unique (form, cid));
+  unique (program, form, cid));
 create index if not exists survey_responses_at_idx on public.survey_responses (at desc);
 
--- دعوات الجهات: نعرف أن الرمز استُخدم، ولا نحفظه مع الإجابة
+-- دعوات الجهات: نعرف أن الجهة أجابت عن برنامج، ولا نحفظ رمزها مع الإجابة
 create table if not exists public.survey_invites (
   id uuid primary key default gen_random_uuid(),
-  code text not null unique, org text not null, sector text,
-  created_at timestamptz not null default now(), sent_at timestamptz, answered_on date);
+  code text not null unique, org text not null,
+  created_at timestamptz not null default now(), sent_at timestamptz, answered text[] not null default '{}');
 
-alter table public.survey_settings  enable row level security;
+alter table public.survey_programs  enable row level security;
 alter table public.survey_responses enable row level security;
 alter table public.survey_invites   enable row level security;
-revoke all on public.survey_settings, public.survey_responses, public.survey_invites from anon, authenticated;
+revoke all on public.survey_programs, public.survey_responses, public.survey_invites from anon, authenticated;
 
-create or replace function public.survey_status(p_form text, p_code text default null)
+create or replace function public.survey_status(p_code text default null)
 returns json language sql stable security definer set search_path = public as $$
-  select json_build_object('open', coalesce((select is_open from survey_settings where form = p_form), false),
-    'used', p_form = 'emp' and exists (select 1 from survey_invites where code = upper(p_code) and answered_on is not null));
+  select json_build_object(
+    'programs', coalesce((select json_agg(json_build_object('program', program, 'emp', emp_open, 'stu', stu_open) order by program) from survey_programs where visible), '[]'::json),
+    'used', coalesce((select to_json(answered) from survey_invites where code = upper(p_code)), '[]'::json));
 $$;
 
-create or replace function public.survey_submit(p_form text, p_cid uuid, p_answers jsonb, p_src text default null,
+create or replace function public.survey_submit(p_program text, p_form text, p_cid uuid, p_answers jsonb, p_src text default null,
   p_code text default null, p_secs int default null, p_version int default null)
 returns json language plpgsql security definer set search_path = public as $$
-declare v survey_settings; i survey_invites;
+declare v survey_programs; i survey_invites;
 begin
-  select * into v from survey_settings where form = p_form;
-  if v.form is null or not v.is_open then return json_build_object('ok', false, 'reason', 'closed'); end if;
+  select * into v from survey_programs where program = p_program;
+  if v.program is null or not v.visible or not (case p_form when 'emp' then v.emp_open when 'stu' then v.stu_open else false end) then
+    return json_build_object('ok', false, 'reason', 'closed'); end if;
   if p_cid is null or p_answers is null or jsonb_typeof(p_answers) <> 'object' or p_answers = '{}'::jsonb or length(p_answers::text) > 20000 then
     return json_build_object('ok', false, 'reason', 'invalid'); end if;
   perform pg_advisory_xact_lock(hashtext('survey_submit'));
-  if exists (select 1 from survey_responses where form = p_form and cid = p_cid) then return json_build_object('ok', true); end if;
+  if exists (select 1 from survey_responses where program = p_program and form = p_form and cid = p_cid) then return json_build_object('ok', true); end if;
   -- حد عام يمنع الإغراق الآلي
   if (select count(*) from survey_responses where at > now() - interval '10 minutes') >= 300 then return json_build_object('ok', false, 'reason', 'busy'); end if;
   if p_form = 'emp' and p_code is not null then
     select * into i from survey_invites where code = upper(p_code) for update;
-    if i.answered_on is not null then return json_build_object('ok', false, 'reason', 'used'); end if;
-    if i.id is not null and v.phase = 'main' then update survey_invites set answered_on = current_date where id = i.id; end if;
+    if p_program = any (i.answered) then return json_build_object('ok', false, 'reason', 'used'); end if;
+    if i.id is not null and v.phase = 'main' then update survey_invites set answered = array_append(answered, p_program) where id = i.id; end if;
   end if;
-  insert into survey_responses (form, cid, answers, source, secs, version, phase)
-    values (p_form, p_cid, p_answers, left(p_src, 20), greatest(0, least(p_secs, 86400)), p_version, v.phase);
+  insert into survey_responses (program, form, cid, answers, source, secs, version, phase)
+    values (p_program, p_form, p_cid, p_answers, left(p_src, 20), case when p_secs is null then null else greatest(0, least(p_secs, 86400)) end, p_version, v.phase);
   return json_build_object('ok', true);
 end $$;
 
@@ -68,16 +73,26 @@ returns json language plpgsql stable security definer set search_path = public a
 begin
   if not coalesce(public.is_app_owner(), false) then raise exception 'not_owner'; end if;
   return json_build_object(
-    'settings', (select json_agg(s order by s.form) from survey_settings s),
-    'responses', coalesce((select json_agg(r order by r.at desc) from (select id, form, answers, source, secs, version, phase, at, excluded from survey_responses) r), '[]'::json),
+    'programs', (select json_agg(s order by s.program) from survey_programs s),
+    'responses', coalesce((select json_agg(r order by r.at desc) from (select id, program, form, answers, source, secs, version, phase, at, excluded from survey_responses) r), '[]'::json),
     'invites', coalesce((select json_agg(i order by i.created_at desc, i.org) from survey_invites i), '[]'::json));
 end $$;
 
-create or replace function public.survey_admin_set(p_form text, p_open boolean, p_phase text, p_target int, p_cohort int default null)
+-- عرض البرنامجين أو أحدهما أو إخفاؤهما
+create or replace function public.survey_admin_show(p_programs text[])
 returns boolean language plpgsql security definer set search_path = public as $$
 begin
   if not coalesce(public.is_app_owner(), false) then raise exception 'not_owner'; end if;
-  update survey_settings set is_open = p_open, phase = p_phase, target = p_target, min_cohort = p_cohort, updated_at = now() where form = p_form;
+  update survey_programs set visible = program = any (coalesce(p_programs, '{}')), updated_at = now() where true; return true;
+end $$;
+
+create or replace function public.survey_admin_set(p_program text, p_set jsonb)
+returns boolean language plpgsql security definer set search_path = public as $$
+begin
+  if not coalesce(public.is_app_owner(), false) then raise exception 'not_owner'; end if;
+  update survey_programs set emp_open = coalesce((p_set->>'emp_open')::boolean, emp_open), stu_open = coalesce((p_set->>'stu_open')::boolean, stu_open),
+    phase = coalesce(p_set->>'phase', phase), emp_target = coalesce((p_set->>'emp_target')::int, emp_target), stu_target = coalesce((p_set->>'stu_target')::int, stu_target),
+    min_cohort = (p_set->>'min_cohort')::int, updated_at = now() where program = p_program;
   return found;
 end $$;
 
@@ -93,8 +108,8 @@ returns int language plpgsql security definer set search_path = public as $$
 declare n int;
 begin
   if not coalesce(public.is_app_owner(), false) then raise exception 'not_owner'; end if;
-  insert into survey_invites (code, org, sector)
-    select upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 8)), left(trim(x->>'org'), 160), left(x->>'sector', 80)
+  insert into survey_invites (code, org)
+    select upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 8)), left(trim(x->>'org'), 160)
     from jsonb_array_elements(p_rows) x where length(trim(coalesce(x->>'org', ''))) > 0;
   get diagnostics n = row_count; return n;
 end $$;
@@ -113,8 +128,8 @@ begin
   delete from survey_invites where id = p_id; return found;
 end $$;
 
-revoke execute on function public.survey_admin_get(), public.survey_admin_set(text, boolean, text, int, int), public.survey_admin_exclude(uuid, boolean),
+revoke execute on function public.survey_admin_get(), public.survey_admin_show(text[]), public.survey_admin_set(text, jsonb), public.survey_admin_exclude(uuid, boolean),
   public.survey_invite_add(jsonb), public.survey_invite_sent(uuid), public.survey_invite_delete(uuid) from public, anon;
-grant execute on function public.survey_status(text, text), public.survey_submit(text, uuid, jsonb, text, text, int, int) to anon, authenticated;
-grant execute on function public.survey_admin_get(), public.survey_admin_set(text, boolean, text, int, int), public.survey_admin_exclude(uuid, boolean),
+grant execute on function public.survey_status(text), public.survey_submit(text, text, uuid, jsonb, text, text, int, int) to anon, authenticated;
+grant execute on function public.survey_admin_get(), public.survey_admin_show(text[]), public.survey_admin_set(text, jsonb), public.survey_admin_exclude(uuid, boolean),
   public.survey_invite_add(jsonb), public.survey_invite_sent(uuid), public.survey_invite_delete(uuid) to authenticated;

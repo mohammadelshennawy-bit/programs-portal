@@ -1,4 +1,5 @@
-/* صفحة الاستبانة: SurveyApp.mount(عنصر، {form, api, src, code, history}) */
+/* صفحة المجيب.
+   SurveyApp.open(عنصر، {api, src, code, program, form, nav}) تعرض ما سمح به المدير ثم تفتح الاستبانة. */
 (function (root) {
   'use strict';
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -8,15 +9,15 @@
   const put = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
 
   function mount(el, opt) {
-    const F = Object.assign({}, S.forms[opt.form]), P = S.PROGRAM, KEY = 'survey-' + F.key + (opt.demo ? '-demo' : ''), DONE = KEY + '-done';
+    const P = S.programs[opt.program], F = Object.assign({}, P.forms[opt.form]), KEY = 'survey-' + P.key + '-' + F.key + (opt.demo ? '-demo' : ''), DONE = KEY + '-done';
     const st = get(KEY) || { a: {}, step: -1, cid: uuid(), t0: 0 };
     // القناة معروفة من الرابط، فلا داعي للسؤال عنها
     if (opt.src) F.steps = F.steps.map(s => Object.assign({}, s, { q: s.q.filter(q => q.id !== 'src') }));
     const a = st.a; let busy = false, alive = true;
-    el.className = 'sv ' + F.key;
+    el.className = 'sv ' + P.key;
     const steps = () => F.steps.filter(s => S.shown(s, a));
     const save = () => put(KEY, st);
-    const foot = '<p class="ft">' + esc(P.org) + (P.contact ? '<br>للاستفسار: ' + esc(P.contact) : '') + '</p>';
+    const foot = '<p class="ft">' + esc(S.ORG) + (S.CONTACT ? '<br>للاستفسار: ' + esc(S.CONTACT) : '') + '</p>';
     const top = () => { if (opt.embedded) el.scrollIntoView({ block: 'start' }); else scrollTo(0, 0); };
     const msg = (t, d, x) => { el.innerHTML = '<div class="msg"><h2 tabindex="-1">' + esc(t) + '</h2><p>' + esc(d) + '</p>' + (x || '') + '</div>' + foot; top(); el.querySelector('h2').focus({ preventScroll: true }); };
 
@@ -41,7 +42,7 @@
       const v = a[q.id], leg = q.q ? '<legend>' + esc(q.q) + (q.opt ? ' <small>اختياري</small>' : '') + (q.type === 'many' ? '<small>' + (q.max ? 'اختر حتى ' + q.max : 'يمكنك اختيار أكثر من إجابة') + '</small>' : '') + (q.hint ? '<small>' + esc(q.hint) + '</small>' : '') + '</legend>' : '';
       let b = '';
       if (q.type === 'one' || q.type === 'many') {
-        const os = S.opts(q), cur = q.type === 'many' ? v || [] : [v];
+        const os = S.opts(q, P), cur = q.type === 'many' ? v || [] : [v];
         b = '<div class="ops' + (os.length > 6 ? ' wide' : '') + '">' + os.map(o => '<label class="op"><input type="' + (q.type === 'one' ? 'radio' : 'checkbox') + '" name="' + nm(q) + '" value="' + o[0] + '"' + (cur.includes(o[0]) ? ' checked' : '') + '><span>' + esc(o[1]) + '</span></label>').join('') + '</div>' +
           (q.other ? '<input class="fld" data-other="' + q.id + '" maxlength="120" placeholder="اكتبها هنا" aria-label="أخرى" value="' + esc(a[q.id + '_t']) + '"' + (cur.includes('other') ? '' : ' hidden') + '>' : '');
       } else if (q.type === 'select') b = '<select class="fld" data-v="' + q.id + '" aria-label="' + esc(q.q) + '"><option value="">اختر</option>' + q.o.map(o => '<option' + (v === o[0] ? ' selected' : '') + '>' + esc(o[0]) + '</option>').join('') + '</select>';
@@ -49,7 +50,7 @@
       else if (q.type === 'text') b = '<textarea class="fld" data-v="' + q.id + '" maxlength="1500" aria-label="' + esc(q.q) + '">' + esc(v) + '</textarea>';
       else if (q.type === 'scale') b = scale(nm(q), v) + ends(q.l);
       else if (q.type === 'grid') b = q.rows.map(r => '<div class="gr" data-row="' + r[0] + '"><b>' + esc(r[1]) + '</b><div class="sc">' + q.o.map(o => '<label' + (o[1].length > 3 ? ' class="w"' : '') + '><input type="radio" name="' + nm(q) + '_' + r[0] + '" value="' + o[0] + '"' + ((v || {})[r[0]] === o[0] ? ' checked' : '') + '><span>' + esc(o[1]) + '</span></label>').join('') + '</div></div>').join('');
-      else if (q.type === 'skills') b = S.SKILLS.map(s => { const c = (v || {})[s[0]] || []; return '<div class="sk" data-sk="' + s[0] + '" role="group" aria-label="' + esc(s[1]) + '"><h3>' + esc(s[1]) + '</h3><p>' + esc(q.a) + '</p>' + scale('a_' + s[0], c[0], 'لا ينطبق') + ends(q.al) +
+      else if (q.type === 'skills') b = P.skills.map(s => { const c = (v || {})[s[0]] || []; return '<div class="sk" data-sk="' + s[0] + '" role="group" aria-label="' + esc(s[1]) + '"><h3>' + esc(s[1]) + '</h3><p>' + esc(q.a) + '</p>' + scale('a_' + s[0], c[0], 'لا ينطبق') + ends(q.al) +
           '<div data-b' + (+c[0] >= 3 ? '' : ' hidden') + '><p>' + esc(q.b) + '</p>' + scale('b_' + s[0], c[1], F.key === 'emp' ? 'لا أعلم' : '') + ends(q.bl) + '</div></div>'; }).join('');
       return '<fieldset data-q="' + q.id + '">' + leg + b + '</fieldset>';
     }
@@ -89,7 +90,7 @@
     function missing(s) {
       const bad = [];
       vis(s).forEach(q => { const v = a[q.id], fs = el.querySelector('[data-q="' + q.id + '"]'); if (q.opt) return;
-        if (q.type === 'skills') S.SKILLS.forEach(k => { const c = (v || {})[k[0]] || []; if (c[0] == null || (c[0] >= 3 && c[1] == null)) bad.push(fs.querySelector('[data-sk="' + k[0] + '"]')); });
+        if (q.type === 'skills') P.skills.forEach(k => { const c = (v || {})[k[0]] || []; if (c[0] == null || (c[0] >= 3 && c[1] == null)) bad.push(fs.querySelector('[data-sk="' + k[0] + '"]')); });
         else if (q.type === 'grid') { if (q.rows.some(r => !(v || {})[r[0]])) bad.push(fs); }
         else if (v == null || v === '' || (Array.isArray(v) && !v.length)) bad.push(fs); });
       return bad;
@@ -105,24 +106,40 @@
       if (st.step < steps().length - 1) return go(st.step + 1);
       if (busy) return; busy = true; const b = el.querySelector('#svN'); b.disabled = true; b.textContent = 'جارٍ الإرسال…'; er.hidden = true;
       try {
-        const r = await opt.api.submit({ form: F.key, cid: st.cid, answers: clean(), src: opt.src || a.src || null, code: opt.code || null, secs: Math.min(86400, Math.round((Date.now() - (st.t0 || Date.now())) / 1000)), version: S.version });
+        const r = await opt.api.submit({ program: P.key, form: F.key, cid: st.cid, answers: clean(), src: opt.src || a.src || null, code: opt.code || null, secs: Math.min(86400, Math.round((Date.now() - (st.t0 || Date.now())) / 1000)), version: S.version });
         if (!r.ok) { const w = { closed: 'الاستبانة مغلقة الآن.', used: 'سبق استخدام رابط الدعوة هذا.', busy: 'الضغط كبير الآن. انتظر دقيقة ثم أرسل مرة أخرى.' }[r.reason] || 'لم تُقبل الإجابات. حاول مرة أخرى.'; throw new Error(w); }
         put(KEY, null); put(DONE, 1); if (opt.history) history.replaceState({ sv: 'done' }, ''); alive = false; thanks();
       } catch (e) { er.hidden = false; er.textContent = (e.message && /[؀-ۿ]/.test(e.message) ? e.message : 'تعذر الإرسال. تأكد من الإنترنت ثم اضغط مرة أخرى.') + ' إجاباتك محفوظة على جهازك.'; b.disabled = false; b.textContent = 'إرسال الإجابات'; }
       busy = false;
     }
     function thanks() {
-      msg('وصلت إجابتك، شكرًا لك', 'ستُعرض النتائج مجمعة في دراسة جدوى البرنامج.', opt.demo ? '<button class="btn alt" id="svR">تجربة إجابة جديدة</button>' : '');
-      const r = el.querySelector('#svR'); if (r) r.onclick = () => { put(DONE, null); mount(el, opt); }; if (opt.onDone) opt.onDone();
+      const o = (opt.others || []).filter(k => !get('survey-' + k + '-' + F.key + (opt.demo ? '-demo' : '') + '-done'))[0];
+      msg('وصلت إجابتك، شكرًا لك', 'ستُعرض النتائج مجمعة في دراسة جدوى البرنامج.', o ? '<p>هل يهمك أيضًا برنامج «' + esc(S.programs[o].name) + '»؟ الإجابة عنه اختيارية.</p><button class="btn alt" id="svO">أجب عن البرنامج الآخر</button>' : '');
+      const b = el.querySelector('#svO'); if (b) b.onclick = () => opt.nav({ program: o, form: F.key }); if (opt.onDone) opt.onDone();
     }
-    (async () => {
-      if (get(DONE) && !opt.demo) return msg('سبق أن أرسلت إجابتك من هذا الجهاز', 'شكرًا لك. تكفينا إجابة واحدة من كل شخص.');
-      el.innerHTML = '<div class="msg"><p>جارٍ الفتح…</p></div>';
-      try { const r = await opt.api.status(F.key, opt.code); if (!r.open) return msg('الاستبانة غير متاحة الآن', 'لم يبدأ استقبال الإجابات بعد، أو انتهت مدته.'); if (r.used) return msg('سبق استخدام رابط الدعوة هذا', 'شكرًا لمشاركة جهتكم.'); }
-      catch (e) { msg('تعذر فتح الاستبانة', 'تأكد من الإنترنت ثم أعد المحاولة.', '<button class="btn" id="svA">إعادة المحاولة</button>'); el.querySelector('#svA').onclick = () => mount(el, opt); return; }
-      if (opt.history) { history.replaceState({ sv: -1 }, ''); root.addEventListener('popstate', e => { if (!alive) return; const n = (e.state || {}).sv; if (typeof n === 'number') go(n, true); }); }
-      st.step = -1; start();
-    })();
+    if (get(DONE)) { thanks(); el.querySelector('h2').textContent = 'سبق أن أرسلت إجابتك عن هذا البرنامج من هذا الجهاز'; return; }
+    if (opt.history) { history.replaceState({ sv: -1 }, ''); root.addEventListener('popstate', e => { if (!alive) return; const n = (e.state || {}).sv; if (typeof n === 'number') go(n, true); }); }
+    st.step = -1; start();
   }
-  root.SurveyApp = { mount, esc };
+
+  /* المدخل: يسأل القاعدة عمّا هو معروض، ثم يعرض الاختيار أو يفتح الاستبانة مباشرة */
+  async function open(el, opt) {
+    const say = (t, d, b) => { el.className = 'sv'; el.innerHTML = '<div class="msg"><h2>' + esc(t) + '</h2><p>' + esc(d) + '</p>' + (b ? '<button class="btn">' + b + '</button>' : '') + '</div>'; };
+    el.className = 'sv'; el.innerHTML = '<div class="msg"><p>جارٍ الفتح…</p></div>';
+    let r; try { r = await opt.api.status(opt.code); } catch (e) { say('تعذر فتح الاستبيان', 'تأكد من الإنترنت ثم أعد المحاولة.', 'إعادة المحاولة'); el.querySelector('button').onclick = () => open(el, opt); return; }
+    const form = ['emp', 'stu'].includes(opt.form) ? opt.form : null, used = r.used || [];
+    const on = r.programs.filter(p => S.programs[p.program] && (form ? p[form] : p.emp || p.stu)).filter(p => !(form === 'emp' && used.includes(p.program)));
+    if (!on.length) return used.length ? say('سبق استخدام رابط الدعوة هذا', 'شكرًا لمشاركة جهتكم.') : say('الاستبيان غير متاح الآن', 'لم يبدأ استقبال الإجابات بعد، أو انتهت مدته.');
+    const cur = on.find(p => p.program === opt.program) || (on.length === 1 ? on[0] : null);
+    if (cur && form) return mount(el, Object.assign({}, opt, { program: cur.program, form, others: on.filter(p => p !== cur).map(p => p.program) }));
+    // ترتيب عشوائي حتى لا يستفيد برنامج من ظهوره أولًا
+    if (on.length > 1 && Math.random() < .5) on.reverse();
+    const band = (t, x) => '<div class="band"><small>' + esc(S.ORG) + '</small><h1>' + esc(t) + '</h1><small>' + esc(x) + '</small></div>', card = (cls, d, t, x) => '<button class="' + cls + '" ' + d + '><b>' + esc(t) + '</b><span>' + esc(x) + '</span></button>';
+    if (!cur) { el.className = 'sv any'; el.innerHTML = band('استبيان برامج الدراسات العليا المقترحة', 'رأيك يساعد المعهد في اختيار البرنامج وتطويره') + '<p class="lead">أي البرنامجين أقرب إلى ' + (form === 'emp' ? 'عمل جهتكم' : 'اهتمامك') + '؟</p><nav class="pick">' + on.map(p => { const P = S.programs[p.program]; return card(P.key, 'data-p="' + P.key + '"', P.name, P.card[0][1]) }).join('') + '</nav><p class="fine">لو يهمك الاثنان، يمكنك الإجابة عن الثاني بعد إرسال الأول.</p>'; }
+    else { const P = S.programs[cur.program]; el.className = 'sv ' + P.key; el.innerHTML = band(P.name, 'برنامج مقترح: ' + P.tag) + '<p class="lead">من أنت؟</p><nav class="pick">' + ['emp', 'stu'].filter(f => cur[f]).map(f => card(P.key, 'data-f="' + f + '"', f === 'emp' ? 'جهة عمل' : 'طالب أو خريج', P.forms[f].who)).join('') + '</nav>' + (on.length > 1 ? '<p style="margin-top:22px"><button class="btn alt" data-back>اختيار برنامج آخر</button></p>' : ''); }
+    el.querySelectorAll('[data-p]').forEach(b => { b.onclick = () => opt.nav({ program: b.dataset.p, form }); });
+    el.querySelectorAll('[data-f]').forEach(b => { b.onclick = () => opt.nav({ program: cur.program, form: b.dataset.f }); });
+    const bk = el.querySelector('[data-back]'); if (bk) bk.onclick = () => opt.nav({ program: null, form });
+  }
+  root.SurveyApp = { open, esc };
 })(window);

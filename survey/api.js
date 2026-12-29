@@ -7,13 +7,13 @@
     if (!r.ok) throw new Error('http ' + r.status); return r.json();
   }
   root.SurveyApi = {
-    status: (f, code) => call('survey_status', { p_form: f, p_code: code || null }),
-    submit: x => call('survey_submit', { p_form: x.form, p_cid: x.cid, p_answers: x.answers, p_src: x.src, p_code: x.code, p_secs: x.secs, p_version: x.version }) };
+    status: code => call('survey_status', { p_code: code || null }),
+    submit: x => call('survey_submit', { p_program: x.program, p_form: x.form, p_cid: x.cid, p_answers: x.answers, p_src: x.src, p_code: x.code, p_secs: x.secs, p_version: x.version }) };
   root.SurveyAdminApi = function () {
     const sb = root.supabase.createClient(URL_, KEY, { auth: { storageKey: 'programs-admin', persistSession: true, detectSessionInUrl: true, flowType: 'pkce' } });
     const rpc = async (n, a) => { const { data, error } = await sb.rpc(n, a || {}); if (error) throw new Error(error.message); return data; };
     return { sb, owner: () => rpc('is_app_owner'), get: () => rpc('survey_admin_get'),
-      set: (f, x) => rpc('survey_admin_set', { p_form: f, p_open: x.is_open, p_phase: x.phase, p_target: x.target, p_cohort: x.min_cohort }),
+      set: (p, x) => rpc('survey_admin_set', { p_program: p, p_set: x }), show: list => rpc('survey_admin_show', { p_programs: list }),
       exclude: (id, v) => rpc('survey_admin_exclude', { p_id: id, p_excluded: v }), invite: rows => rpc('survey_invite_add', { p_rows: rows }), sent: id => rpc('survey_invite_sent', { p_id: id }), uninvite: id => rpc('survey_invite_delete', { p_id: id }) };
   };
 })(window);
