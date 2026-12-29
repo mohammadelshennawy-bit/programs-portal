@@ -1,0 +1,133 @@
+/* صفحة النتائج والمتابعة: ResultsApp.mount(عنصر، {api, demo, base, onOut}) */
+(function (root) {
+  'use strict';
+  const S = root.SURVEY, esc = root.SurveyApp.esc, EMP = S.forms.emp, STU = S.forms.stu;
+  const SRC = { wa: 'واتساب', fb: 'فيسبوك', mail: 'بريد إلكتروني', uni: 'الكلية أو المعهد', visit: 'مقابلة أو زيارة', other: 'أخرى' };
+  const pc = (n, d) => d ? Math.round(n / d * 100) : 0, f1 = x => x == null ? '—' : x.toFixed(1), mean = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
+  const dt = s => new Date(s).toLocaleString('ar-EG-u-nu-latn', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const allQ = F => F.steps.flatMap(s => s.q);
+  function mount(el, opt) {
+    let D = null, tab = 'follow', phase = 'main', role = 'all', rf = 'emp', limit = 50;
+    const q = s => el.querySelector(s), toast = t => { const x = document.createElement('div'); x.className = 'tst'; x.setAttribute('role', 'status'); x.textContent = t; document.body.append(x); setTimeout(() => x.remove(), 2600); };
+    const copy = async (t, m) => { try { await navigator.clipboard.writeText(t); toast(m || 'تم النسخ'); } catch (e) { toast('تعذر النسخ من هذا المتصفح'); } };
+    const rows = (f, all) => D.responses.filter(r => r.form === f && r.phase === phase && (all || !r.excluded));
+    const set = f => D.settings.find(s => s.form === f);
+    const LINK = (f, s, c) => opt.base + '?f=' + f + (s ? '&s=' + s : '') + (c ? '&c=' + c : '');
+    const act = async (fn, m) => { try { await fn(); D = await opt.api.get(); draw(); if (m) toast(m); } catch (e) { toast('تعذر التنفيذ: ' + e.message); } };
+
+    /* ---------- حساب ---------- */
+    const bars = (items, n, low) => '<div class="hb">' + items.map(x => '<div' + (low && x[1] < low ? ' class="low"' : '') + '><span>' + esc(x[0]) + '</span><u><i style="width:' + (n ? x[1] / Math.max(1, ...items.map(y => y[1])) * 100 : 0) + '%"></i></u><span>' + (low ? x[1] + ' <small>من ' + low + '</small>' : pc(x[1], n) + '% <small>(' + x[1] + ')</small>') + '</span></div>').join('') + '</div>';
+    function tally(qq, R) {
+      const has = R.filter(r => r.answers[qq.id] != null && r.answers[qq.id].length !== 0), os = S.opts(qq);
+      let it = os.map(o => [o[1], has.filter(r => [].concat(r.answers[qq.id]).includes(o[0])).length]);
+      if (os.length > 6 || qq.type === 'many') it = it.filter(x => x[1]).sort((x, y) => y[1] - x[1]).slice(0, 14); return { n: has.length, it };
+    }
+    const skill = R => S.SKILLS.map(k => { const c = R.map(r => (r.answers.sk || {})[k[0]]).filter(Boolean), im = c.filter(x => typeof x[0] === 'number').map(x => x[0]);
+      const both = c.filter(x => typeof x[0] === 'number' && typeof x[1] === 'number'), i2 = mean(both.map(x => x[0])), av = mean(both.map(x => x[1]));
+      return { k: k[0], t: k[2], full: k[1], im: mean(im), i2, av, gap: av == null ? null : i2 - av, n: both.length, top: R.filter(r => (r.answers.top || []).includes(k[0])).length }; });
+    const suits = a => a.deg === 'phd' ? ['ms', 'msc', 'phd'].includes(a.qual) : true;
+    function funnel(R) { const i = R.filter(r => r.answers.int >= 4), w = i.filter(r => ['1', '2'].includes(r.answers.when)), s = w.filter(r => suits(r.answers)); return { all: R.length, i: i.length, w: w.length, s: s.length, aid: s.filter(r => r.answers.aid === 'y').length }; }
+    const small = n => n < 30 ? '<p class="st w">العدد أقل من 30 إجابة. اعتبر الأرقام مؤشرًا أوليًا فقط.</p>' : '';
+
+    /* ---------- المتابعة ---------- */
+    function follow() {
+      const card = F => { const R = rows(F.key), s = set(F.key), day = 864e5, now = Date.now(), t0 = new Date(); t0.setHours(0, 0, 0, 0);
+        const days = Array.from({ length: 21 }, (_, i) => { const a = +t0 - (20 - i) * day; return [a, R.filter(r => +new Date(r.at) >= a && +new Date(r.at) < a + day).length]; }), mx = Math.max(1, ...days.map(x => x[1])), sec = R.map(r => r.secs).filter(x => x > 0).sort((a, b) => a - b), dl = x => new Date(x).toLocaleDateString('ar-EG-u-nu-latn', { day: 'numeric', month: 'short' });
+        return '<section class="prg ' + F.key + '"><h2>' + F.title + '</h2><p class="sub">' + (s.is_open ? 'مفتوحة وتستقبل الإجابات' : 'مغلقة') + '</p><div class="big">' + R.length + ' <small>من ' + s.target + ' إجابة مستهدفة (' + pc(R.length, s.target) + '%)</small></div><div class="meter"><i style="width:' + Math.min(100, pc(R.length, s.target)) + '%"></i></div>' +
+          '<p class="facts"><span>اليوم <b>' + days[20][1] + '</b></span><span>آخر 7 أيام <b>' + R.filter(r => now - new Date(r.at) < 7 * day).length + '</b></span><span>الزمن الوسيط <b>' + (sec.length ? Math.round(sec[sec.length >> 1] / 60) + ' دقائق' : '—') + '</b></span></p>' +
+          '<h3 style="margin-top:20px">الإجابات يوميًا <small class="sub">(أعلى يوم: ' + mx + ')</small></h3><div class="days">' + days.map(d => '<i style="height:' + (d[1] / mx * 100) + '%" title="' + dl(d[0]) + ': ' + d[1] + '"></i>').join('') + '</div><div class="dax"><span>' + dl(days[0][0]) + '</span><span>' + dl(days[20][0]) + '</span></div></section>'; };
+      const E = rows('emp'), T = rows('stu'), sq = allQ(EMP).find(x => x.id === 'sector'), quota = Math.max(1, Math.round(set('emp').target / 10));
+      const src = R => Object.entries(SRC).map(([k, t]) => [t, R.filter(r => r.source === k).length]).filter(x => x[1]).sort((a, b) => b[1] - a[1]);
+      return '<div class="two">' + card(EMP) + card(STU) + '</div><div class="two"><section class="prg"><h2>تغطية قطاعات العمل</h2><p class="sub">المستهدف ' + quota + ' جهات من كل قطاع. الأحمر يحتاج متابعة.</p>' + bars(S.opts(sq).filter(o => o[0] !== 'other').map(o => [o[1], E.filter(r => r.answers.sector === o[0]).length]), E.length, quota) + '</section>' +
+        '<div><section class="prg stu"><h2>كليات المجيبين</h2><p class="sub">الطلاب والخريجون</p>' + bars(tally(allQ(STU).find(x => x.id === 'fac'), T).it, T.length) + '</section><section class="prg"><h2>من أين تأتي الإجابات؟</h2><p class="sub">الاستبانتان معًا</p>' + bars(src(E.concat(T)), E.concat(T).filter(r => r.source).length) + '</section></div></div>';
+    }
+    /* ---------- النتائج ---------- */
+    function gapChart(R, a, b) {
+      const L = skill(R).filter(x => x.gap != null).sort((x, y) => y.gap - x.gap), X = v => (v - 1) / 4 * 100;
+      return '<div class="key"><span>' + a + '</span><span class="h">' + b + '</span></div><div class="gap">' + L.map(x => { const l = Math.min(x.i2, x.av), h = Math.max(x.i2, x.av); return '<div title="' + esc(x.full) + ' — ' + a + ' ' + f1(x.i2) + '، ' + b + ' ' + f1(x.av) + '، العدد ' + x.n + '"><span>' + esc(x.t) + '</span><div class="tr"><i style="right:' + X(l) + '%;width:' + (X(h) - X(l)) + '%"></i><b class="h" style="right:' + X(x.av) + '%"></b><b style="right:' + X(x.i2) + '%"></b></div><strong>' + f1(x.gap) + '</strong></div>'; }).join('') +
+        '<div class="ax"><span></span><div class="tr">' + [1, 2, 3, 4, 5].map(n => '<span style="right:' + X(n) + '%">' + n + '</span>').join('') + '</div><span>الفجوة</span></div></div>';
+    }
+    function decision() {
+      const E = rows('emp'), T = rows('stu'), need = E.filter(r => r.answers.need === 'y').length, g = skill(E).filter(x => x.gap >= 1).length, u = funnel(T), lo = Math.round(u.s * .25), hi = Math.round(u.s * .5), c = set('stu').min_cohort;
+      const st = (ok, n) => n < 30 ? '<span class="st w">العدد لا يكفي للحكم</span>' : ok ? '<span class="st y">✓ تحقق</span>' : '<span class="st n">✕ لم يتحقق</span>';
+      return '<div class="dec"><div><b>' + pc(need, E.length) + '%</b>' + st(need / (E.length || 1) >= .5, E.length) + '<small>من الجهات تتوقع احتياجًا خلال 3 سنوات. الحد المقترح: 50%.</small></div><div><b>' + g + ' مهارات</b>' + st(g >= 5, E.length) + '<small>أهميتها أعلى من توافرها بدرجة كاملة أو أكثر. الحد المقترح: 5 مهارات.</small></div><div><b>' + lo + ' إلى ' + hi + ' طالبًا</b>' + (c ? st(lo >= c, T.length) : '<span class="st w">حدّد الحد الأدنى للدفعة</span>') + '<small>الالتحاق المقدَّر من المجيبين وحدهم (25% إلى 50% من الطلب المؤهل)' + (c ? '. الحد الأدنى للدفعة: ' + c + '، ويُقارن بالتقدير الأقل.' : '. يُحدد من «الروابط والإعدادات».') + '</small></div></div>';
+    }
+    function results() {
+      const F = S.forms[rf], base = rows(rf), R = rf === 'emp' && role === 'd' ? base.filter(r => r.answers.role === 'd') : base, sw = '<div class="fl"><label>الاستبانة<select id="rF"><option value="emp"' + (rf === 'emp' ? ' selected' : '') + '>جهات العمل (' + rows('emp').length + ')</option><option value="stu"' + (rf === 'stu' ? ' selected' : '') + '>الطلاب والخريجون (' + rows('stu').length + ')</option></select></label>' + (rf === 'emp' ? '<label>المجيبون<select id="rR"><option value="all">كل المجيبين</option><option value="d"' + (role === 'd' ? ' selected' : '') + '>من يشارك مباشرة في التوظيف</option></select></label>' : '') + '</div>';
+      const top = '<div class="two"><section><h2>مؤشرات القرار</h2><p class="sub">حدود مقترحة للنقاش، يقرها مجلس المعهد قبل جمع البيانات</p>' + decision() + '</section><section><h2>هل يريد السوق ما يريده الطلاب؟</h2><p class="sub">نسبة من وضع المهارة ضمن أهم خمس</p>' + compare() + '</section></div><hr style="border:0;border-top:2px solid var(--line);margin:0 0 26px">';
+      if (!R.length) return top + sw + '<p>لا توجد إجابات بعد.</p>';
+      const u = rf === 'stu' && funnel(R), sk = R.filter(r => r.answers.sk);
+      const head = '<section class="prg ' + rf + '"><h2>' + (rf === 'emp' ? 'المهارات التي تنقص السوق' : 'المهارات التي يحتاج الطلاب إلى تعلمها') + '</h2><p class="sub">مرتبة حسب الفجوة، والمقياس من 1 إلى 5. تُحسب لمن قيّم الأهمية 3 فأكثر.</p>' + small(sk.length) + gapChart(sk, rf === 'emp' ? 'الأهمية' : 'الأهمية لأهدافهم', rf === 'emp' ? 'التوافر في السوق' : 'المستوى الحالي') + '</section>';
+      const fun = u ? '<section class="prg stu"><h2>من الاهتمام إلى الطلب المؤهل</h2><p class="sub">كل خطوة جزء من الخطوة التي قبلها</p>' + bars([['كل المجيبين', u.all], ['اهتمامهم 4 أو 5', u.i], ['وينوون التقدم خلال سنتين', u.w], ['ومؤهلهم يناسب الدرجة المطلوبة', u.s]], u.all) + '<p class="sub" style="margin-top:12px">من الطلب المؤهل ' + pc(u.aid, u.s) + '% يتوقف التحاقهم على منحة أو تقسيط.</p></section>' : '';
+      const blocks = allQ(F).filter(x => !['sk', 'uni', 'sug', 'src'].includes(x.id)).map(x => {
+        if (x.type === 'grid') return x.rows.map(w => { const h = R.filter(r => r.answers[x.id]); return '<section class="prg ' + rf + '"><h3>' + esc(x.short + ': ' + w[1]) + '</h3><p class="sub">العدد ' + h.length + '</p>' + bars(x.o.map(o => [o[1], h.filter(r => r.answers[x.id][w[0]] === o[0]).length]), h.length) + '</section>'; }).join('');
+        if (x.type === 'scale') { const h = R.filter(r => r.answers[x.id]); return '<section class="prg ' + rf + '"><h3>' + x.short + ' <small class="sub">(المتوسط ' + f1(mean(h.map(r => r.answers[x.id]))) + ' من 5)</small></h3><p class="sub">العدد ' + h.length + '</p>' + bars([5, 4, 3, 2, 1].map(n => [n + (n === 5 ? ' — ' + x.l[1] : n === 1 ? ' — ' + x.l[0] : ''), h.filter(r => r.answers[x.id] === n).length]), h.length) + '</section>'; }
+        const t = x.type === 'select' ? (() => { const h = R.filter(r => r.answers[x.id]), m = {}; h.forEach(r => { m[r.answers[x.id]] = (m[r.answers[x.id]] || 0) + 1; }); return { n: h.length, it: Object.entries(m).sort((a, b) => b[1] - a[1]).slice(0, 10) }; })() : tally(x, R);
+        return '<section class="prg ' + rf + '"><h3>' + esc(x.short) + '</h3><p class="sub">' + esc(x.q) + ' العدد ' + t.n + (x.type === 'many' ? '، ويمكن اختيار أكثر من إجابة' : '') + '</p>' + bars(t.it, t.n) + '</section>'; }).join('');
+      const sug = R.filter(r => r.answers.sug);
+      return top + sw + '<div class="two">' + head + fun + '</div><h2 style="margin-bottom:18px">إجابات كل الأسئلة</h2><div class="two">' + blocks + '</div>' + (sug.length ? '<section><h2>المقترحات المكتوبة (' + sug.length + ')</h2><div class="quo" style="margin-top:12px">' + sug.slice(0, 40).map(r => '<p>' + esc(r.answers.sug) + '</p>').join('') + '</div></section>' : '');
+    }
+    function compare() {
+      const E = rows('emp').filter(r => r.answers.top), T = rows('stu').filter(r => r.answers.top), a = skill(E), b = skill(T);
+      const L = a.map((x, i) => [x.t, pc(x.top, E.length), pc(b[i].top, T.length)]).sort((x, y) => y[1] - x[1]).slice(0, 8), mx = Math.max(1, ...L.flatMap(x => [x[1], x[2]]));
+      return '<div class="key"><span class="a">جهات العمل</span><span class="b">الطلاب والخريجون</span></div><div class="cmp">' + L.map(x => '<div><span>' + esc(x[0]) + '</span><div class="bs"><span><i style="width:' + x[1] / mx * 80 + '%;background:var(--emp)"></i>' + x[1] + '%</span><span><i style="width:' + x[2] / mx * 80 + '%;background:var(--stu)"></i>' + x[2] + '%</span></div></div>').join('') + '</div>';
+    }
+    /* ---------- الإجابات ---------- */
+    function text(F, qq, a) {
+      const v = a[qq.id]; if (v == null || v === '') return ''; const m = Object.fromEntries(S.opts(qq));
+      if (qq.type === 'skills') return S.SKILLS.filter(k => v[k[0]]).map(k => k[2] + ': ' + v[k[0]].map(x => x == null ? '-' : x === 'x' ? '؟' : x).join('/')).join('، ');
+      if (qq.type === 'grid') { const o = Object.fromEntries(qq.o); return qq.rows.map(r => r[1] + ': ' + (o[v[r[0]]] || '-')).join('، '); }
+      if (['text', 'text1', 'scale', 'select'].includes(qq.type)) return String(v);
+      return [].concat(v).map(x => x === 'other' && a[qq.id + '_t'] ? 'أخرى: ' + a[qq.id + '_t'] : m[x] || x).join('، ');
+    }
+    function answers() {
+      const F = S.forms[rf], R = rows(rf, true), c = rf === 'emp' ? ['sector', 'size', 'gov', 'need'] : ['qual', 'fac', 'int', 'deg'], Q = c.map(i => allQ(F).find(x => x.id === i));
+      return '<div class="fl"><label>الاستبانة<select id="rF"><option value="emp"' + (rf === 'emp' ? ' selected' : '') + '>جهات العمل</option><option value="stu"' + (rf === 'stu' ? ' selected' : '') + '>الطلاب والخريجون</option></select></label><button class="btn alt sm" id="csv">' + (opt.demo ? 'نسخ البيانات للإكسل' : 'تنزيل ملف للإكسل (CSV)') + '</button></div><p class="sub">' + R.length + ' إجابة. «استبعاد» يخرج الإجابة التجريبية أو المكررة من الحساب ولا يمسحها.</p><div class="tb"><table><thead><tr><th>الوقت</th>' + Q.map(x => '<th>' + x.short + '</th>').join('') + '<th>القناة</th><th>الدقائق</th><th></th></tr></thead><tbody>' +
+        R.slice(0, limit).map(r => '<tr data-id="' + r.id + '"' + (r.excluded ? ' class="ex"' : '') + '><td>' + dt(r.at) + '</td>' + Q.map(x => '<td>' + esc(text(F, x, r.answers)) + '</td>').join('') + '<td>' + esc(SRC[r.source] || r.source || '—') + '</td><td>' + (r.secs ? Math.max(1, Math.round(r.secs / 60)) : '—') + '</td><td style="white-space:nowrap"><button class="btn alt sm" data-a="v">عرض</button> <button class="btn alt sm" data-a="x">' + (r.excluded ? 'إرجاع' : 'استبعاد') + '</button></td></tr>').join('') + '</tbody></table></div>' + (R.length > limit ? '<p style="margin-top:14px"><button class="btn alt sm" id="more">عرض المزيد</button></p>' : '');
+    }
+    function csv() {
+      const F = S.forms[rf], Q = allQ(F), cols = [['الوقت', r => r.at], ['القناة', r => SRC[r.source] || r.source || ''], ['الثواني', r => r.secs], ['مستبعدة', r => r.excluded ? 'نعم' : '']];
+      Q.forEach(x => { if (x.type === 'skills') S.SKILLS.forEach(k => { cols.push([k[2] + ' — ' + x.a, r => ((r.answers.sk || {})[k[0]] || [])[0]], [k[2] + ' — ' + x.b, r => ((r.answers.sk || {})[k[0]] || [])[1]]); });
+        else if (x.type === 'grid') x.rows.forEach(w => cols.push([x.short + ' — ' + w[1], r => Object.fromEntries(x.o)[(r.answers[x.id] || {})[w[0]]] || ''])); else cols.push([x.short, r => text(F, x, r.answers)]); });
+      const safe = v => { v = v == null ? '' : String(v); return /^[=+\-@\t\r]/.test(v) ? "'" + v : v; }, sep = opt.demo ? '\t' : ',', line = a => a.map(v => opt.demo ? safe(v).replace(/[\t\n\r]+/g, ' ') : '"' + safe(v).replace(/"/g, '""') + '"').join(sep);
+      const out = [line(cols.map(c => c[0]))].concat(rows(rf, true).map(r => line(cols.map(c => c[1](r))))).join('\n');
+      if (opt.demo) return copy(out, 'نُسخت البيانات. الصقها في إكسل.');
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + out], { type: 'text/csv' })); a.download = 'survey-' + rf + '-' + new Date().toLocaleDateString('en-CA') + '.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    }
+    /* ---------- الدعوات ---------- */
+    const inviteMsg = i => 'السلام عليكم ورحمة الله،\nيدرس معهد الدراسات والبحوث البيئية بجامعة مدينة السادات إنشاء برنامج دراسات عليا في «' + S.PROGRAM.name + '».\nيهمنا رأي ' + i.org + ' في المهارات التي تحتاجونها. الاستبانة قصيرة، ولا يُحفظ اسم الجهة مع الإجابة:\n' + LINK('emp', 'wa', i.code) + '\nشكرًا لتعاونكم.';
+    function invites() {
+      const I = D.invites, sent = I.filter(i => i.sent_at).length, ans = I.filter(i => i.answered_on).length;
+      return '<section><h2>دعوات جهات العمل</h2><p class="sub">لكل جهة رابط يُستخدم مرة واحدة. نعرف هل أجابت، ولا نعرف ماذا أجابت.</p><p class="facts" style="margin-bottom:16px"><span>الجهات <b>' + I.length + '</b></span><span>أُرسلت <b>' + sent + '</b></span><span>أجابت <b>' + ans + '</b></span><span>نسبة الاستجابة <b>' + pc(ans, sent) + '%</b></span></p><form class="fl" id="inv"><label style="flex:1 1 320px">أسماء الجهات، كل جهة في سطر<textarea id="invT" rows="3" required></textarea></label><button class="btn sm">إضافة وإنشاء الروابط</button></form>' +
+        '<div class="tb"><table><thead><tr><th>الجهة</th><th>الحالة</th><th></th></tr></thead><tbody>' + (I.length ? I.map(i => { const late = i.sent_at && !i.answered_on && Date.now() - new Date(i.sent_at) > 4 * 864e5; return '<tr data-id="' + i.id + '"><td><b>' + esc(i.org) + '</b></td><td>' + (i.answered_on ? '<span class="st y">✓ أجابت</span>' : late ? '<span class="st n">تحتاج تذكيرًا (أُرسلت ' + dt(i.sent_at) + ')</span>' : i.sent_at ? '<span class="st w">أُرسلت ' + dt(i.sent_at) + '</span>' : 'لم تُرسل') + '</td><td style="white-space:nowrap">' + (i.answered_on ? '' : '<button class="btn alt sm" data-a="c">نسخ الرسالة</button> ') + '<button class="btn alt sm" data-a="d">حذف</button></td></tr>'; }).join('') : '<tr><td colspan="3">لم تُضف جهات بعد.</td></tr>') + '</tbody></table></div></section>';
+    }
+    /* ---------- الروابط والإعدادات ---------- */
+    function qr(t) { const c = root.qrcode(0, 'M'); c.addData(t); c.make(); return c.createSvgTag({ cellSize: 4, margin: 8, scalable: true }); }
+    function settings() {
+      return '<section><h2>التشغيل</h2><p class="sub">ابدأ بالمرحلة التجريبية، ثم حوّلها إلى أساسية. إجابات كل مرحلة منفصلة.</p>' + ['emp', 'stu'].map(f => { const s = set(f); return '<form class="fl prg ' + f + '" data-set="' + f + '"><strong style="flex:1 1 200px;color:var(--c)">' + S.forms[f].title + '</strong><label>الحالة<select name="o"><option value="0">مغلقة</option><option value="1"' + (s.is_open ? ' selected' : '') + '>مفتوحة للجميع</option></select></label><label>المرحلة<select name="p"><option value="pilot">تجريبية</option><option value="main"' + (s.phase === 'main' ? ' selected' : '') + '>أساسية</option></select></label><label>العدد المستهدف<input name="t" type="number" min="1" max="100000" value="' + s.target + '" required style="width:110px"></label>' + (f === 'stu' ? '<label>الحد الأدنى للدفعة<input name="m" type="number" min="1" max="1000" value="' + (s.min_cohort || '') + '" style="width:110px"></label>' : '') + '<button class="btn sm">حفظ</button></form>'; }).join('') + '</section>' +
+        '<section><h2>روابط النشر</h2><p class="sub">لكل قناة رابط، فتعرف أي قناة جلبت الإجابات.</p><div class="fl"><label>القناة<select id="ch">' + Object.entries(SRC).filter(x => x[0] !== 'other').map(([k, t]) => '<option value="' + k + '">' + t + '</option>').join('') + '</select></label></div><div class="links" id="lks"></div></section>';
+    }
+    function links() { const s = q('#ch').value; q('#lks').innerHTML = ['emp', 'stu'].map(f => '<div class="lk prg ' + f + '"><h3>' + S.forms[f].title + '</h3>' + qr(LINK(f, s)) + '<code>' + esc(LINK(f, s)) + '</code><button class="btn sm" data-l="' + esc(LINK(f, s)) + '">نسخ الرابط</button></div>').join(''); q('#lks').querySelectorAll('[data-l]').forEach(b => { b.onclick = () => copy(b.dataset.l, 'نُسخ الرابط'); }); }
+
+    const TABS = { follow: ['المتابعة', follow], results: ['النتائج', results], answers: ['الإجابات', answers], invites: ['دعوات الجهات', invites], settings: ['الروابط والإعدادات', settings] };
+    function draw() {
+      el.className = 'rs';
+      el.innerHTML = '<div class="top"><h1>نتائج الاستبيان ومتابعته<small>' + esc(S.PROGRAM.name) + '</small></h1><div class="fl" style="margin:0"><label>المرحلة<select id="ph"><option value="main">الأساسية</option><option value="pilot"' + (phase === 'pilot' ? ' selected' : '') + '>التجريبية</option></select></label><button class="btn alt sm" id="rl">تحديث</button>' + (opt.onOut ? '<button class="btn alt sm" id="ou">خروج</button>' : '') + '</div></div>' +
+        (opt.demo ? '<p class="demo"><b>بيانات افتراضية للتجربة.</b> لا تمثل نتائج حقيقية ولا تُستخدم في دراسة الجدوى.</p>' : '') + '<div class="tabs" role="tablist">' + Object.entries(TABS).map(([k, t]) => '<button role="tab" aria-selected="' + (k === tab) + '" data-t="' + k + '">' + t[0] + '</button>').join('') + '</div><div id="rb">' + TABS[tab][1]() + '</div><dialog></dialog>';
+      el.querySelectorAll('[data-t]').forEach(b => { b.onclick = () => { tab = b.dataset.t; limit = 50; draw(); q('[data-t="' + tab + '"]').focus(); }; });
+      q('#ph').onchange = e => { phase = e.target.value; draw(); }; q('#rl').onclick = () => act(async () => {}, 'حُدّثت البيانات'); if (opt.onOut) q('#ou').onclick = opt.onOut;
+      if (q('#rF')) q('#rF').onchange = e => { rf = e.target.value; limit = 50; draw(); }; if (q('#rR')) q('#rR').onchange = e => { role = e.target.value; draw(); };
+      if (q('#csv')) q('#csv').onclick = csv; if (q('#more')) q('#more').onclick = () => { limit += 100; draw(); };
+      if (tab === 'answers') q('tbody').onclick = e => { const b = e.target.closest('[data-a]'); if (!b) return; const r = D.responses.find(x => x.id === b.closest('tr').dataset.id); if (b.dataset.a === 'x') return act(() => opt.api.exclude(r.id, !r.excluded), r.excluded ? 'رجعت الإجابة إلى الحساب' : 'استُبعدت من الحساب');
+        const d = q('dialog'), F = S.forms[r.form]; d.innerHTML = '<h2>إجابة ' + dt(r.at) + '</h2><dl>' + allQ(F).map(x => [x, text(F, x, r.answers)]).filter(x => x[1]).map(x => '<div><dt>' + esc(x[0].q || x[0].short + ' (' + x[0].a + ' / ' + x[0].b + ')') + '</dt><dd>' + esc(x[1]) + '</dd></div>').join('') + '</dl><button class="btn sm">إغلاق</button>'; d.querySelector('button').onclick = () => d.close(); d.showModal(); };
+      if (tab === 'invites') { q('#inv').onsubmit = e => { e.preventDefault(); const L = q('#invT').value.split('\n').map(x => x.trim()).filter(Boolean).map(org => ({ org })); if (L.length) act(() => opt.api.invite(L), 'أُضيفت ' + L.length + ' جهة'); };
+        q('tbody').onclick = async e => { const b = e.target.closest('[data-a]'); if (!b) return; const i = D.invites.find(x => x.id === b.closest('tr').dataset.id); if (b.dataset.a === 'c') { await copy(inviteMsg(i), 'نُسخت الرسالة'); act(() => opt.api.sent(i.id)); } else if (b.dataset.sure) act(() => opt.api.uninvite(i.id), 'حُذفت الدعوة'); else { b.dataset.sure = 1; b.textContent = 'تأكيد الحذف'; } }; }
+      if (tab === 'settings') { links(); q('#ch').onchange = links; el.querySelectorAll('[data-set]').forEach(f => { f.onsubmit = e => { e.preventDefault(); act(() => opt.api.set(f.dataset.set, { is_open: f.o.value === '1', phase: f.p.value, target: +f.t.value, min_cohort: f.m && f.m.value ? +f.m.value : null }), 'حُفظ'); }; }); }
+    }
+    el.className = 'rs'; el.innerHTML = '<div class="msg"><p>جارٍ تحميل النتائج…</p></div>';
+    const load = async () => { D = await opt.api.get(); draw(); };
+    load().catch(e => { el.innerHTML = '<div class="msg"><h2>تعذر تحميل النتائج</h2><p>' + esc(/survey_admin_get|schema cache/.test(e.message) ? 'لم يُشغَّل ملف قاعدة البيانات بعد: supabase/program_survey.sql' : e.message) + '</p></div>'; });
+    return { reload: load, show: t => { tab = t; if (D) draw(); } };
+  }
+  root.ResultsApp = { mount };
+})(window);
