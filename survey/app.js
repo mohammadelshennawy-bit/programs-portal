@@ -4,6 +4,8 @@
   'use strict';
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const S = root.SURVEY;
+  const SRC = document.currentScript && document.currentScript.src, IMG = root.SURVEY_IMG || { usc: new URL('img/usc.webp', SRC).href, esri: new URL('img/esri.webp', SRC).href };
+  const HEAD = '<header class="lg"><img src="' + IMG.usc + '" alt="شعار جامعة مدينة السادات" width="84" height="80"><p><b>معهد الدراسات والبحوث البيئية</b>جامعة مدينة السادات</p><img src="' + IMG.esri + '" alt="شعار معهد الدراسات والبحوث البيئية" width="80" height="80"></header>';
   const uuid = () => crypto.randomUUID ? crypto.randomUUID() : '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, c => (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16));
   const load = k => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
   const keep = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
@@ -21,11 +23,11 @@
     const save = () => put(KEY, st);
     const foot = '<p class="ft">' + esc(S.ORG) + contact(opt.contact) + '</p>';
     const top = () => { if (opt.embedded) el.scrollIntoView({ block: 'start' }); else scrollTo(0, 0); };
-    const msg = (t, d, x) => { el.innerHTML = '<div class="msg"><h2 tabindex="-1">' + esc(t) + '</h2><p>' + esc(d) + '</p>' + (x || '') + '</div>' + foot; top(); el.querySelector('h2').focus({ preventScroll: true }); };
+    const msg = (t, d, x) => { el.innerHTML = HEAD + '<div class="msg"><h2 tabindex="-1">' + esc(t) + '</h2><p>' + esc(d) + '</p>' + (x || '') + '</div>' + foot; top(); el.querySelector('h2').focus({ preventScroll: true }); };
 
     function start() {
 
-      el.innerHTML = '<div class="band"><small>' + esc(P.name) + '</small><h1>' + esc(F.title) + '</h1>' + (F.plain ? '' : '<small>' + esc(F.who) + '</small>') + '</div>' +
+      el.innerHTML = HEAD + '<div class="band"><small>' + esc(P.name) + '</small><h1>' + esc(F.title) + '</h1>' + (F.plain ? '' : '<small>' + esc(F.who) + '</small>') + '</div>' +
         '<p class="lead">' + esc(F.intro) + '</p>' + (P.card.length ? '<dl>' + P.card.map(c => '<div><dt>' + esc(c[0]) + '</dt><dd>' + esc(c[1]) + '</dd></div>').join('') + '</dl>' : '') +
         '<p class="fine">' + (F.plain ? '' : 'المشاركة طوعية، ويمكنك التوقف في أي وقت. لا نطلب اسمك ولا رقمك. تُعرض النتائج مجمعة لأغراض دراسة الجدوى. ') + 'الاستبانة ' + F.steps.length + ' صفحات، وتُحفظ إجاباتك على جهازك حتى ترسلها.</p>' +
         '<button class="btn" id="svGo">' + (Object.keys(a).length ? 'أكمل من حيث توقفت' : 'موافق، ابدأ') + '</button>' + foot;
@@ -129,7 +131,7 @@
 
   /* المدخل: يسأل القاعدة عمّا هو معروض، ثم يعرض الاختيار أو يفتح الاستبانة مباشرة */
   async function open(el, opt) {
-    const say = (t, d, b) => { el.className = 'sv'; el.innerHTML = '<div class="msg"><h2>' + esc(t) + '</h2><p>' + esc(d) + '</p>' + (b ? '<button class="btn">' + b + '</button>' : '') + '</div>'; };
+    const say = (t, d, b) => { el.className = 'sv'; el.innerHTML = HEAD + '<div class="msg"><h2>' + esc(t) + '</h2><p>' + esc(d) + '</p>' + (b ? '<button class="btn">' + b + '</button>' : '') + '</div>'; };
     el.className = 'sv'; el.innerHTML = '<div class="msg"><p>جارٍ الفتح…</p></div>';
     let r; try { r = await opt.api.status(opt.code); } catch (e) { say('تعذر فتح الاستبيان', 'تأكد من الإنترنت ثم أعد المحاولة.', 'إعادة المحاولة'); el.querySelector('button').onclick = () => open(el, opt); return; }
     r.programs = r.programs.filter(p => S.programs[p.program]); const LP = {}; r.programs.forEach(p => { LP[p.program] = S.live(S.def(p.program, p.content)); });
@@ -140,7 +142,7 @@
     if (cur && form) return mount(el, Object.assign({}, opt, { program: cur.program, form, def: LP[cur.program], rev: cur.rev, contact: cur.contact, others: on.filter(p => p !== cur).map(p => p.program) }));
     // ترتيب عشوائي حتى لا يستفيد برنامج من ظهوره أولًا
     if (on.length > 1 && Math.random() < .5) on.reverse();
-    const band = (t, x) => '<div class="band"><small>' + esc(S.ORG) + '</small><h1>' + esc(t) + '</h1><small>' + esc(x) + '</small></div>', card = (cls, d, t, x) => '<button class="' + cls + '" ' + d + '><b>' + esc(t) + '</b><span>' + esc(x) + '</span></button>';
+    const band = (t, x) => HEAD + '<div class="band"><h1>' + esc(t) + '</h1><small>' + esc(x) + '</small></div>', card = (cls, d, t, x) => '<button class="' + cls + '" ' + d + '><b>' + esc(t) + '</b><span>' + esc(x) + '</span></button>';
     if (!cur) { el.className = 'sv any'; el.innerHTML = band('استبيان برامج الدراسات العليا المقترحة', 'رأيك يساعد المعهد في اختيار البرنامج وتطويره') + '<p class="lead">أي البرنامجين أقرب إلى ' + (form === 'emp' ? 'عمل جهتكم' : 'اهتمامك') + '؟</p><nav class="pick">' + on.map(p => { const P = LP[p.program]; return card(P.key, 'data-p="' + P.key + '"', P.name, P.desc) }).join('') + '</nav><p class="fine">لو يهمك الاثنان، يمكنك الإجابة عن الثاني بعد إرسال الأول.</p>'; }
     else { const P = LP[cur.program]; el.className = 'sv ' + P.key; el.innerHTML = band(P.name, 'برنامج مقترح' + (P.tag ? ': ' + P.tag : '')) + '<p class="lead">من أنت؟</p><nav class="pick">' + ['emp', 'stu'].filter(f => cur[f]).map(f => card(P.key, 'data-f="' + f + '"', f === 'emp' ? 'جهة عمل' : 'طالب أو خريج', P.forms[f].who)).join('') + '</nav>' + (on.length > 1 ? '<p style="margin-top:22px"><button class="btn alt" data-back>اختيار برنامج آخر</button></p>' : ''); }
     el.querySelectorAll('[data-p]').forEach(b => { b.onclick = () => opt.nav({ program: b.dataset.p, form }); });

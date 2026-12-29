@@ -32,3 +32,5 @@ fieldset{border:0;padding:0;margin:28px 0 0}legend{font-weight:700;font-size:19p
 .ft{color:var(--mut);font-size:14px;text-align:center;margin-top:44px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 @media(max-width:480px){body{font-size:16px}.sc{gap:4px}}
+.lg{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0}.lg img{height:80px;width:auto;flex:none}.lg p{text-align:center;line-height:1.4;color:var(--mut)}.lg b{display:block;color:var(--ink);font-size:20px;font-weight:800}
+@media(max-width:480px){.lg img{height:64px}.lg b{font-size:17px}.lg p{font-size:15px}}
