@@ -64,11 +64,11 @@
     const vis = s => s.q.filter(q => S.shown(q, a));
     function draw() {
       const L = steps(), s = L[st.step]; if (!s) return go(L.length - 1);
-      el.innerHTML = '<div class="prog"><div><span>' + esc(s.t) + '</span><span>' + (st.step + 1) + ' من ' + L.length + '</span></div><i><b style="width:' + ((st.step + 1) / L.length * 100) + '%"></b></i></div>' +
+      el.innerHTML = '<div class="prog"><div><span>' + esc(s.t) + '</span><span>صفحة ' + (st.step + 1) + ' من ' + L.length + '</span></div><div class="seg5" aria-hidden="true">' + L.map((x, i) => '<i class="' + (i < st.step ? 'done' : i === st.step ? 'cur' : '') + '"><b></b></i>').join('') + '</div><small class="cnt" aria-live="polite"></small></div>' +
         (s.note ? '<p class="note">' + esc(s.note) + '</p>' : '') + '<form novalidate>' + s.q.map(field).join('') + '<p class="err" role="alert" hidden></p><div class="nav"><button type="button" class="btn alt" id="svB">السابق</button><button class="btn" id="svN">' + (st.step === L.length - 1 ? 'إرسال الإجابات' : 'التالي') + '</button></div></form>' + foot;
       const f = el.querySelector('form'); sync(s);
       f.addEventListener('change', e => { read(e.target, s); sync(s); save(); recheck(s); });
-      f.addEventListener('input', e => { const t = e.target; if (t.dataset.v || t.dataset.other || t.dataset.amt != null) { read(t, s); save(); recheck(s); } });
+      f.addEventListener('input', e => { const t = e.target; if (t.dataset.v || t.dataset.other || t.dataset.amt != null) { read(t, s); sync(s); save(); recheck(s); } });
       f.onsubmit = e => { e.preventDefault(); next(s); };
       el.querySelector('#svB').onclick = () => { if (opt.history) history.back(); else go(st.step - 1); };
     }
@@ -93,7 +93,22 @@
       s.q.forEach(q => { const fs = el.querySelector('[data-q="' + q.id + '"]'); fs.hidden = !S.shown(q, a);
         const cur = [].concat(a[q.id] || []);
         if (q.other) { const o = fs.querySelector('[data-other]'); o.hidden = !cur.includes('other'); }
+        const nw = !fs.hidden && !!q.when && s.q.some(x => x.id === q.when[0]); fs.classList.toggle('new', nw && !done(q));
+        if (q.type === 'skills') P.skills.forEach(k => { const c = (a.sk || {})[k[0]] || [], b = fs.querySelector('[data-sk="' + k[0] + '"] [data-b]'); if (b) b.classList.toggle('new', !b.hidden && c[1] == null); });
         if (q.type === 'many' && q.max) fs.querySelectorAll('input[type=checkbox]').forEach(x => { x.disabled = !x.checked && cur.length >= q.max && !(q.excl || []).includes(x.value); }); });
+      // ✓ أخضر لما أُجيب، وشريط الصفحة يمتلئ مع كل إجابة
+      let n = 0, all = 0; units(s).forEach(u => { u.el.classList.toggle('ok', u.done); if (!u.opt) { all++; if (u.done) n++; } });
+      const p = el.querySelector('.prog'); if (!p) return; p.classList.toggle('full', n === all);
+      p.querySelector('.cur b').style.width = (all ? n / all * 100 : 100) + '%';
+      p.querySelector('.cnt').textContent = !all ? 'أسئلة هذه الصفحة اختيارية' : n === all ? '✓ اكتملت هذه الصفحة' : 'أجبت عن ' + n + ' من ' + all + ' في هذه الصفحة';
+    }
+    const has = v => !(v == null || v === '' || (Array.isArray(v) && !v.length));
+    const done = q => q.type === 'grid' ? q.rows.every(r => (a[q.id] || {})[r[0]]) : has(a[q.id]) || !!(q.amt && a[q.id + '_n']);
+    function units(s) {
+      return vis(s).flatMap(q => { const fs = el.querySelector('[data-q="' + q.id + '"]');
+        if (q.type === 'skills') return P.skills.map(k => { const c = (a.sk || {})[k[0]] || []; return { el: fs.querySelector('[data-sk="' + k[0] + '"]'), done: c[0] != null && !(q.b && c[0] >= 3 && c[1] == null), opt: q.opt }; });
+        if (q.type === 'grid') return q.rows.map(r => ({ el: fs.querySelector('[data-row="' + r[0] + '"]'), done: !!(a[q.id] || {})[r[0]], opt: q.opt }));
+        return [{ el: fs, done: done(q), opt: q.opt }]; });
     }
     function missing(s) {
       const bad = [];
