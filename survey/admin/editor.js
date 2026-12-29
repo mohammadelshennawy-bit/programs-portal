@@ -30,7 +30,7 @@
     const items = (a, path, base, noun) => '<div class="ed-o">' + a.map((x, i) => '<div' + (x[3] ? ' class="off"' : '') + '>' + line(path + '.' + i + '.1', x[1], noun + ' ' + (i + 1)) + '<button type="button" class="btn alt sm" data-act="' + (known.has(base + '/' + x[0]) ? 'ohide' : 'odel') + '" data-at="' + path + '.' + i + '">' + (known.has(base + '/' + x[0]) ? (x[3] ? 'إظهار' : 'إخفاء') : 'حذف') + '</button></div>').join('') + '<button type="button" class="btn alt sm" data-act="oadd" data-at="' + path + '">+ إضافة ' + noun + '</button></div>';
     function body(q, p) {
       let h = q.type === 'skills' ? '' : area(p + '.q', q.q, 'نص السؤال', 2);
-      if (q.type === 'skills') h += '<div class="ed-2">' + area(p + '.a', q.a, 'السؤال تحت كل مهارة') + (q.b ? area(p + '.b', q.b, 'السؤال الثاني تحت كل مهارة') : '') + '</div><p class="sub">قائمة المهارات واحدة لاستبانتي الجهات والطلاب حتى تصح المقارنة بينهما.</p>' + items(d.skills, 'skills', 'sk', 'مهارة');
+      if (q.type === 'skills') h += '<div class="ed-2">' + area(p + '.a', q.a, 'السؤال تحت كل مهارة') + (q.b ? area(p + '.b', q.b, 'السؤال الثاني تحت كل مهارة') : '') + '</div><label class="ed-c"><input type="checkbox" data-c="b" data-at="' + p + '"' + (q.b ? ' checked' : '') + '> ' + (st.f === 'emp' ? 'إضافة سؤال عن توافر كل مهارة (لحساب فجوة المهارات)' : 'إضافة سؤال عن مستوى الطالب الحالي في كل مهارة') + '</label><p class="sub">قائمة المهارات واحدة لاستبانتي الجهات والطلاب حتى تصح المقارنة بينهما.</p>' + items(d.skills, 'skills', 'sk', 'مهارة');
       else {
         h += area(p + '.hint', q.hint || '', 'توضيح صغير تحت السؤال (اختياري)');
         if (q.src === 'skills') h += '<p class="sub">الإجابات هي قائمة المهارات نفسها.</p>';
@@ -59,7 +59,8 @@
     function bar(t) { const x = dirty(); $('.ed-bar span').textContent = t || (x ? 'تغييرات لم تُحفظ' : 'كل شيء محفوظ'); $('[data-act=undo]').disabled = $('[data-act=save]').disabled = !x; }
     const at = p => { const k = p.split('.'), l = k.pop(); return [k.reduce((o, x) => o[x], d), l]; };
     el.oninput = e => { const p = e.target.dataset.p; if (!p) return; const [o, k] = at(p); o[k] = e.target.value; if (/^skills\.\d+\.1$/.test(p)) o[2] = e.target.value; bar(); };
-    el.onchange = e => { const t = e.target; if (!t.dataset.c) return; const [o, k] = at(t.dataset.at), q = o[k]; if (t.checked) q[t.dataset.c] = 1; else delete q[t.dataset.c]; bar(); };
+    el.onchange = e => { const t = e.target; if (!t.dataset.c) return; const [o, k] = at(t.dataset.at), q = o[k]; if (t.dataset.c === 'b') { const m = S.programs.sema.forms[st.f].steps.flatMap(s => s.q).find(x => x.id === 'sk'); if (t.checked) { q.b = m.b; q.bl = m.bl.slice(); } else { delete q.b; delete q.bl; } const y = scrollY; draw(); scrollTo(0, y); $('[data-c=b]').focus({ preventScroll: true }); return; }
+      if (t.checked) q[t.dataset.c] = 1; else delete q[t.dataset.c]; bar(); };
     el.onclick = e => {
       const f = e.target.closest('[data-f]'); if (f) { st.f = f.dataset.f; st.open = null; draw(); $('[data-f=' + st.f + ']').focus(); return; }
       if (e.target.closest('summary')) { st.gen = !e.target.closest('details').open; return; }
@@ -74,7 +75,7 @@
       else if (A === 'undo') { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'تأكيد التراجع'; return; } opt.onUndo(); return; }
       else if (A === 'orig') { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'تأكيد: مسح كل تعديلاتي'; return; } opt.onSave(null); return; }
       else if (A === 'view') { const v = $('.ed-v'); v.innerHTML = '<div class="ed-vh"><b>معاينة المسودة. لا تُحفظ الإجابات.</b><button type="button" class="btn sm">إغلاق</button></div><div></div>'; v.querySelector('button').onclick = () => v.close();
-        root.SurveyApp.open(v.lastChild, { preview: true, embedded: true, program: opt.program, form: st.f, src: 'x', nav: () => {}, api: { status: async () => ({ programs: [{ program: opt.program, emp: true, stu: true, content: copy(d) }] }) } }); v.showModal(); return; }
+        root.SurveyApp.open(v.lastChild, { preview: true, embedded: true, program: opt.program, form: st.f, src: 'x', nav: () => {}, api: { status: async () => ({ programs: [{ program: opt.program, emp: true, stu: true, content: copy(d), contact: opt.contact }] }) } }); v.showModal(); return; }
       else if (A === 'save') { const bad = problems(d); if (bad.length) { bar(bad[0]); $('.ed-bar span').classList.add('bad'); return; }
         // العنوان المختصر الذي يظهر في النتائج
         Object.values(d.forms).forEach(x => x.steps.forEach(s => s.q.forEach(q => { if (!q.short || q.auto) { q.auto = 1; q.short = q.q.length > 45 ? q.q.slice(0, 44) + '…' : q.q; } })));

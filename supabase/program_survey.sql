@@ -13,7 +13,8 @@ create table if not exists public.survey_programs (
   min_cohort int check (min_cohort between 1 and 1000),
   content jsonb, rev int not null default 0,       -- تصحيح المدير للأسئلة، وnull يعني النص الأصلي
   updated_at timestamptz not null default now());
-alter table public.survey_programs add column if not exists content jsonb, add column if not exists rev int not null default 0;
+alter table public.survey_programs add column if not exists content jsonb, add column if not exists rev int not null default 0,
+  add column if not exists contact jsonb;          -- {name, email, phone} تظهر للمجيبين، ويسجلها المدير لكل برنامج
 insert into public.survey_programs (program) values ('agro'), ('sema') on conflict (program) do nothing;
 
 create table if not exists public.survey_responses (
@@ -42,7 +43,7 @@ revoke all on public.survey_programs, public.survey_responses, public.survey_inv
 create or replace function public.survey_status(p_code text default null)
 returns json language sql stable security definer set search_path = public as $$
   select json_build_object(
-    'programs', coalesce((select json_agg(json_build_object('program', program, 'emp', emp_open, 'stu', stu_open, 'content', content, 'rev', rev) order by program) from survey_programs where visible), '[]'::json),
+    'programs', coalesce((select json_agg(json_build_object('program', program, 'emp', emp_open, 'stu', stu_open, 'content', content, 'rev', rev, 'contact', contact) order by program) from survey_programs where visible), '[]'::json),
     'used', coalesce((select to_json(answered) from survey_invites where code = upper(p_code)), '[]'::json));
 $$;
 
@@ -94,7 +95,8 @@ begin
   if not coalesce(public.is_app_owner(), false) then raise exception 'not_owner'; end if;
   update survey_programs set emp_open = coalesce((p_set->>'emp_open')::boolean, emp_open), stu_open = coalesce((p_set->>'stu_open')::boolean, stu_open),
     phase = coalesce(p_set->>'phase', phase), emp_target = coalesce((p_set->>'emp_target')::int, emp_target), stu_target = coalesce((p_set->>'stu_target')::int, stu_target),
-    min_cohort = (p_set->>'min_cohort')::int, updated_at = now() where program = p_program;
+    min_cohort = (p_set->>'min_cohort')::int,
+    contact = case when jsonb_typeof(p_set->'contact') = 'object' then jsonb_build_object('name', left(p_set#>>'{contact,name}', 80), 'email', left(p_set#>>'{contact,email}', 120), 'phone', left(p_set#>>'{contact,phone}', 25)) else contact end, updated_at = now() where program = p_program;
   return found;
 end $$;
 

@@ -8,6 +8,8 @@
   const load = k => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
   const keep = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
 
+  // بيانات التواصل يسجلها مدير الصفحة لكل برنامج
+  const contact = c => { c = c || {}; const L = [c.name && esc(c.name), c.email && '<a href="mailto:' + esc(c.email) + '"><bdi dir="ltr">' + esc(c.email) + '</bdi></a>', c.phone && '<a href="tel:' + esc(c.phone.replace(/[^\d+]/g, '')) + '"><bdi dir="ltr">' + esc(c.phone) + '</bdi></a>'].filter(Boolean); return L.length ? '<br>للاستفسار: ' + L.join(' · ') : ''; };
   function mount(el, opt) {
     const get = opt.preview ? () => null : load, put = opt.preview ? () => {} : keep, P = opt.def || S.live(S.programs[opt.program]), F = Object.assign({}, P.forms[opt.form]), KEY = 'survey-' + P.key + '-' + F.key + (opt.demo ? '-demo' : ''), DONE = KEY + '-done';
     const st = get(KEY) || { a: {}, step: -1, cid: uuid(), t0: 0 };
@@ -17,7 +19,7 @@
     el.className = 'sv ' + P.key;
     const steps = () => F.steps.filter(s => S.shown(s, a));
     const save = () => put(KEY, st);
-    const foot = '<p class="ft">' + esc(S.ORG) + (S.CONTACT ? '<br>للاستفسار: ' + esc(S.CONTACT) : '') + '</p>';
+    const foot = '<p class="ft">' + esc(S.ORG) + contact(opt.contact) + '</p>';
     const top = () => { if (opt.embedded) el.scrollIntoView({ block: 'start' }); else scrollTo(0, 0); };
     const msg = (t, d, x) => { el.innerHTML = '<div class="msg"><h2 tabindex="-1">' + esc(t) + '</h2><p>' + esc(d) + '</p>' + (x || '') + '</div>' + foot; top(); el.querySelector('h2').focus({ preventScroll: true }); };
 
@@ -135,7 +137,7 @@
     const on = r.programs.filter(p => S.programs[p.program] && (form ? p[form] : p.emp || p.stu)).filter(p => !(form === 'emp' && used.includes(p.program)));
     if (!on.length) return used.length ? say('سبق استخدام رابط الدعوة هذا', 'شكرًا لمشاركة جهتكم.') : say('الاستبيان غير متاح الآن', 'لم يبدأ استقبال الإجابات بعد، أو انتهت مدته.');
     const cur = on.find(p => p.program === opt.program) || (on.length === 1 ? on[0] : null);
-    if (cur && form) return mount(el, Object.assign({}, opt, { program: cur.program, form, def: LP[cur.program], rev: cur.rev, others: on.filter(p => p !== cur).map(p => p.program) }));
+    if (cur && form) return mount(el, Object.assign({}, opt, { program: cur.program, form, def: LP[cur.program], rev: cur.rev, contact: cur.contact, others: on.filter(p => p !== cur).map(p => p.program) }));
     // ترتيب عشوائي حتى لا يستفيد برنامج من ظهوره أولًا
     if (on.length > 1 && Math.random() < .5) on.reverse();
     const band = (t, x) => '<div class="band"><small>' + esc(S.ORG) + '</small><h1>' + esc(t) + '</h1><small>' + esc(x) + '</small></div>', card = (cls, d, t, x) => '<button class="' + cls + '" ' + d + '><b>' + esc(t) + '</b><span>' + esc(x) + '</span></button>';
@@ -145,5 +147,5 @@
     el.querySelectorAll('[data-f]').forEach(b => { b.onclick = () => opt.nav({ program: cur.program, form: b.dataset.f }); });
     const bk = el.querySelector('[data-back]'); if (bk) bk.onclick = () => opt.nav({ program: null, form });
   }
-  root.SurveyApp = { open, esc };
+  root.SurveyApp = { open, esc, contact };
 })(window);

@@ -3,7 +3,6 @@
 (function (root) {
   'use strict';
   const ORG = 'معهد الدراسات والبحوث البيئية — جامعة مدينة السادات';
-  const CONTACT = ''; // بريد أو هاتف المسؤول: يُكتب قبل الإطلاق
   const NOW = ['الوضع الحالي', 'برنامج مقترح قيد الدراسة، ولم تُحدد رسومه بعد'];
   const SK_SEMA = [
     ['k1', 'تطبيق التشريعات البيئية في المنشأة الزراعية', 'التشريعات البيئية'],
@@ -150,7 +149,7 @@
     Object.keys(P.forms).forEach(f => { const ids = new Set(P.forms[f].steps.flatMap(s => s.q).filter(q => !q.off).map(q => q.id)), w = x => x.when && !ids.has(x.when[0]) ? Object.assign({}, x, { when: null }) : x;
       F[f] = Object.assign({}, P.forms[f], { steps: P.forms[f].steps.map(s => Object.assign({}, w(s), { q: s.q.filter(q => !q.off).map(q => Object.assign({}, w(q), q.o && { o: L(q.o) }, q.rows && { rows: L(q.rows) })) })).filter(s => s.q.length) }); });
     return Object.assign({}, P, { skills: L(P.skills), forms: F }); };
-  root.SURVEY = { ORG, CONTACT, FIELDS, programs, def, live,
+  root.SURVEY = { ORG, FIELDS, programs, def, live,
     shown: (x, a) => !x.when || x.when[1].map(String).includes(String(a[x.when[0]])),
     opts: (q, P) => q.src === 'skills' ? P.skills.map(s => [s[0], s[1]]) : (q.o || []).concat(q.other ? [['other', 'أخرى']] : []) };
 })(typeof window === 'undefined' ? globalThis : window);
