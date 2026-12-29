@@ -143,13 +143,17 @@
       ['الدرجات', 'دبلوم (28 ساعة معتمدة)، ماجستير (40 ساعة)، دكتوراه (60 ساعة)'],
       ['التخصص', 'مقررات اختيارية في 20 مجالًا زراعيًا، من المحاصيل والخضر إلى الدواجن والتصدير'], NOW] } };
   /* نص البرنامج بعد تصحيح المدير: content من القاعدة يحل محل الأصل */
-  const def = (k, c) => { const P = programs[k]; return c ? Object.assign({}, P, { desc: c.desc, card: c.card, skills: c.skills, forms: c.forms }) : P; };
+  const def = (k, c) => { const P = programs[k]; return c ? Object.assign({}, P, { desc: c.desc, card: c.card, skills: c.skills, forms: c.forms, en: c.en || {} }) : P; };
   /* ما يظهر للمجيب: يحذف المخفي، ويلغي شرط الظهور إذا أُخفي السؤال الذي يعتمد عليه */
   const live = P => { const L = a => a && a.filter(x => !x[3]), F = {};
     Object.keys(P.forms).forEach(f => { const ids = new Set(P.forms[f].steps.flatMap(s => s.q).filter(q => !q.off).map(q => q.id)), w = x => x.when && !ids.has(x.when[0]) ? Object.assign({}, x, { when: null }) : x;
       F[f] = Object.assign({}, P.forms[f], { steps: P.forms[f].steps.map(s => Object.assign({}, w(s), { q: s.q.filter(q => !q.off).map(q => Object.assign({}, w(q), q.o && { o: L(q.o) }, q.rows && { rows: L(q.rows) })) })).filter(s => s.q.length) }); });
     return Object.assign({}, P, { skills: L(P.skills), forms: F }); };
-  root.SURVEY = { ORG, FIELDS, programs, def, live,
+  /* النسخة الإنجليزية: تترجم النصوص وتُبقي المفاتيح، فتُحسب إجابات اللغتين معًا */
+  const english = P => { const E = Object.assign({}, root.SURVEY_EN, P.en), t = x => typeof x === 'string' ? (E[x] || x) : x, L = a => a && a.map(x => [x[0], t(x[1])]), F = {};
+    Object.keys(P.forms).forEach(f => { const X = P.forms[f]; F[f] = Object.assign({}, X, { title: t(X.title), who: t(X.who), intro: t(X.intro), thanks: t(X.thanks), steps: X.steps.map(s => Object.assign({}, s, { t: t(s.t), note: t(s.note), q: s.q.map(q => Object.assign({}, q, { q: t(q.q), hint: t(q.hint), a: t(q.a), b: t(q.b), amt: t(q.amt) }, q.o && { o: L(q.o) }, q.rows && { rows: L(q.rows) }, q.l && { l: q.l.map(t) }, q.al && { al: q.al.map(t) }, q.bl && { bl: q.bl.map(t) })) })) }); });
+    return Object.assign({}, P, { name: t(P.name), tag: t(P.tag), desc: t(P.desc), card: P.card.map(c => c.map(t)), skills: L(P.skills), forms: F }); };
+  root.SURVEY = { ORG, FIELDS, programs, def, live, english,
     shown: (x, a) => !x.when || x.when[1].map(String).includes(String(a[x.when[0]])),
     opts: (q, P) => q.src === 'skills' ? P.skills.map(s => [s[0], s[1]]) : (q.o || []).concat(q.other ? [['other', 'أخرى']] : []) };
 })(typeof window === 'undefined' ? globalThis : window);

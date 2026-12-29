@@ -5,17 +5,23 @@
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const S = root.SURVEY;
   const SRC = document.currentScript && document.currentScript.src, IMG = root.SURVEY_IMG || { usc: new URL('img/usc.webp', SRC).href, esri: new URL('img/esri.webp', SRC).href };
-  const HEAD = '<header class="lg"><img src="' + IMG.usc + '" alt="شعار جامعة مدينة السادات" width="84" height="80"><p><b>معهد الدراسات والبحوث البيئية</b>جامعة مدينة السادات</p><img src="' + IMG.esri + '" alt="شعار معهد الدراسات والبحوث البيئية" width="80" height="80"></header>';
+  // اللغة: العربية هي الأصل، والمجيب يبدّلها من الزر أعلى الصفحة
+  let lang = 'ar'; const EN = () => lang === 'en', L = (ar, en) => EN() ? en : ar;
+  try { lang = new URLSearchParams(location.search).get('l') || localStorage.getItem('survey-lang') || 'ar'; if (lang !== 'en') lang = 'ar'; } catch (e) {}
+  const head = (ar, sw) => (sw ? '<div class="lb">' + LB() + '</div>' : '') + '<header class="lg"><img src="' + IMG.usc + '" alt="' + (ar ? 'شعار جامعة مدينة السادات' : 'University of Sadat City logo') + '" width="84" height="80"><p><b>' + (ar ? 'معهد الدراسات والبحوث البيئية' : 'Environmental Studies and Research Institute') + '</b>' + (ar ? 'جامعة مدينة السادات' : 'University of Sadat City') + '</p><img src="' + IMG.esri + '" alt="' + (ar ? 'شعار معهد الدراسات والبحوث البيئية' : 'ESRI logo') + '" width="80" height="80"></header>';
+  const LB = () => '<button type="button" class="lng" data-lang lang="' + L('en', 'ar') + '">' + L('English', 'العربية') + '</button>', HEAD = () => head(!EN(), true);
+  const dress = (el, opt) => { el.lang = lang; el.dir = L('rtl', 'ltr'); if (!opt.demo && !opt.preview) { document.documentElement.lang = lang; document.documentElement.dir = el.dir; document.title = L('بوابة الاستبيانات', 'Survey Portal'); } };
+  const ORG = () => L(S.ORG, 'Environmental Studies and Research Institute, University of Sadat City');
   const uuid = () => crypto.randomUUID ? crypto.randomUUID() : '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, c => (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16));
   const load = k => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
   const keep = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
 
   // بيانات التواصل يسجلها مدير الصفحة لكل برنامج
-  const contact = c => { c = c || {}; const L = [c.name && esc(c.name), c.email && '<a href="mailto:' + esc(c.email) + '"><bdi dir="ltr">' + esc(c.email) + '</bdi></a>', c.phone && '<a href="tel:' + esc(c.phone.replace(/[^\d+]/g, '')) + '"><bdi dir="ltr">' + esc(c.phone) + '</bdi></a>'].filter(Boolean); return L.length ? '<br>للاستفسار: ' + L.join(' · ') : ''; };
+  const contact = c => { c = c || {}; const X = [(EN() && c.name_en || c.name) && esc(EN() && c.name_en || c.name), c.email && '<a href="mailto:' + esc(c.email) + '"><bdi dir="ltr">' + esc(c.email) + '</bdi></a>', c.phone && '<a href="tel:' + esc(c.phone.replace(/[^\d+]/g, '')) + '"><bdi dir="ltr">' + esc(c.phone) + '</bdi></a>'].filter(Boolean); return X.length ? '<br>' + L('للاستفسار: ', 'Enquiries: ') + X.join(' · ') : ''; };
   let turn = 0; // رقم الشاشة المفتوحة: يوقف مستمع الشاشة السابقة
   function mount(el, opt) {
     const mine = turn;
-    const get = opt.preview ? () => null : load, put = opt.preview ? () => {} : keep, P = opt.def || S.live(S.programs[opt.program]), F = Object.assign({}, P.forms[opt.form]), KEY = 'survey-' + P.key + '-' + F.key + (opt.demo ? '-demo' : ''), DONE = KEY + '-done';
+    const get = opt.preview ? () => null : load, put = opt.preview ? () => {} : keep, P = opt.def, F = Object.assign({}, P.forms[opt.form]), KEY = 'survey-' + P.key + '-' + F.key + (opt.demo ? '-demo' : ''), DONE = KEY + '-done';
     const st = get(KEY) || { a: {}, step: -1, cid: uuid(), t0: 0 };
     // القناة معروفة من الرابط، فلا داعي للسؤال عنها
     if (opt.src) F.steps = F.steps.map(s => Object.assign({}, s, { q: s.q.filter(q => q.id !== 'src') }));
@@ -23,49 +29,49 @@
     el.className = 'sv ' + P.key;
     const steps = () => F.steps.filter(s => S.shown(s, a));
     const save = () => put(KEY, st);
-    const foot = '<p class="ft">' + esc(S.ORG) + contact(opt.contact) + '</p>';
+    const foot = '<p class="ft">' + esc(ORG()) + contact(opt.contact) + '</p>';
     const top = () => { if (opt.embedded) el.scrollIntoView({ block: 'start' }); else scrollTo(0, 0); };
-    const msg = (t, d, x) => { el.innerHTML = HEAD + '<div class="msg"><h2 tabindex="-1">' + esc(t) + '</h2><p>' + esc(d) + '</p>' + (x || '') + '</div>' + foot; top(); el.querySelector('h2').focus({ preventScroll: true }); };
+    const msg = (t, d, x) => { el.innerHTML = HEAD() + '<div class="msg"><h2 tabindex="-1">' + esc(t) + '</h2><p>' + esc(d) + '</p>' + (x || '') + '</div>' + foot; top(); el.querySelector('h2').focus({ preventScroll: true }); };
 
     function start() {
 
-      el.innerHTML = HEAD + '<div class="band"><small>' + esc(P.name) + '</small><h1>' + esc(F.title) + '</h1>' + (F.plain ? '' : '<small>' + esc(F.who) + '</small>') + '</div>' +
+      el.innerHTML = HEAD() + '<div class="band"><small>' + esc(P.name) + '</small><h1>' + esc(F.title) + '</h1>' + (F.plain ? '' : '<small>' + esc(F.who) + '</small>') + '</div>' +
         '<p class="lead">' + esc(F.intro) + '</p>' + (P.card.length ? '<dl>' + P.card.map(c => '<div><dt>' + esc(c[0]) + '</dt><dd>' + esc(c[1]) + '</dd></div>').join('') + '</dl>' : '') +
-        '<p class="fine">' + (F.plain ? '' : 'المشاركة طوعية، ويمكنك التوقف في أي وقت. لا نطلب اسمك ولا رقمك. تُعرض النتائج مجمعة لأغراض دراسة الجدوى. ') + 'الاستبانة ' + F.steps.length + ' صفحات، وتُحفظ إجاباتك على جهازك حتى ترسلها.</p>' +
-        '<button class="btn" id="svGo">' + (Object.keys(a).length ? 'أكمل من حيث توقفت' : 'موافق، ابدأ') + '</button>' + foot;
+        '<p class="fine">' + (F.plain ? '' : L('المشاركة طوعية، ويمكنك التوقف في أي وقت. لا نطلب اسمك ولا رقمك. تُعرض النتائج مجمعة لأغراض دراسة الجدوى. ', 'Participation is voluntary and you can stop at any time. We do not ask for your name or number. Results are presented in aggregate for the feasibility study. ')) + L('الاستبانة ' + F.steps.length + ' صفحات، وتُحفظ إجاباتك على جهازك حتى ترسلها.', 'The survey has ' + F.steps.length + ' pages, and your answers are kept on your device until you send them.') + '</p>' +
+        '<button class="btn" id="svGo">' + (Object.keys(a).length ? L('أكمل من حيث توقفت', 'Continue where you left off') : L('موافق، ابدأ', 'I agree, start')) + '</button>' + foot;
       el.querySelector('#svGo').onclick = () => { if (!st.t0) st.t0 = Date.now(); go(Math.max(0, Math.min(st.last || 0, steps().length - 1))); };
     }
     function go(n, fromPop) {
-      st.step = n; if (n >= 0) st.last = n; save();
+      st.step = n; el.dataset.step = n; if (n >= 0) st.last = n; save();
       if (opt.history && !fromPop) history.pushState({ sv: n }, '');
       n < 0 ? start() : draw(); top();
     }
     const nm = q => 'q_' + q.id;
-    const scale = (name, cur, extra) => '<div class="sc">' + [1, 2, 3, 4, 5].map(n => '<label><input type="radio" name="' + name + '" value="' + n + '"' + (String(cur) === String(n) ? ' checked' : '') + ' aria-label="' + n + ' من 5"><span>' + n + '</span></label>').join('') +
+    const scale = (name, cur, extra) => '<div class="sc">' + [1, 2, 3, 4, 5].map(n => '<label><input type="radio" name="' + name + '" value="' + n + '"' + (String(cur) === String(n) ? ' checked' : '') + ' aria-label="' + n + L(' من 5', ' of 5') + '"><span>' + n + '</span></label>').join('') +
       (extra ? '<label class="w"><input type="radio" name="' + name + '" value="x"' + (cur === 'x' ? ' checked' : '') + '><span>' + extra + '</span></label>' : '') + '</div>';
     const ends = l => '<div class="ends"><span>1 = ' + esc(l[0]) + '</span><span>5 = ' + esc(l[1]) + '</span></div>';
     function field(q) {
-      const v = a[q.id], leg = q.q ? '<legend>' + esc(q.q) + (q.opt ? ' <small>اختياري</small>' : '') + (q.type === 'many' && !q.amt ? '<small>' + (q.max ? 'اختر حتى ' + q.max : 'يمكنك اختيار أكثر من إجابة') + '</small>' : '') + (q.hint ? '<small>' + esc(q.hint) + '</small>' : '') + '</legend>' : '';
+      const v = a[q.id], leg = q.q ? '<legend>' + esc(q.q) + (q.opt ? ' <small>' + L('اختياري', 'Optional') + '</small>' : '') + (q.type === 'many' && !q.amt ? '<small>' + (q.max ? L('اختر حتى ', 'Choose up to ') + q.max : L('يمكنك اختيار أكثر من إجابة', 'You can choose more than one answer')) + '</small>' : '') + (q.hint ? '<small>' + esc(q.hint) + '</small>' : '') + '</legend>' : '';
       let b = '';
       if (q.type === 'one' || q.type === 'many') {
         const os = S.opts(q, P), cur = q.type === 'many' ? v || [] : [v];
-        b = '<div class="ops' + (os.length > 6 ? ' wide' : '') + '">' + os.map(o => '<label class="op"><input type="' + (q.type === 'one' ? 'radio' : 'checkbox') + '" name="' + nm(q) + '" value="' + esc(o[0]) + '"' + (cur.includes(o[0]) ? ' checked' : '') + '><span>' + esc(o[1]) + '</span></label>').join('') + '</div>' +
-          (q.other ? '<input class="fld" data-other="' + q.id + '" maxlength="120" placeholder="اكتبها هنا" aria-label="أخرى" value="' + esc(a[q.id + '_t']) + '"' + (cur.includes('other') ? '' : ' hidden') + '>' : '');
+        b = '<div class="ops' + (os.length > 6 ? ' wide' : '') + '">' + os.map(o => '<label class="op"><input type="' + (q.type === 'one' ? 'radio' : 'checkbox') + '" name="' + nm(q) + '" value="' + esc(o[0]) + '"' + (cur.includes(o[0]) ? ' checked' : '') + '><span>' + esc(o[0] === 'other' && o[1] === 'أخرى' ? L('أخرى', 'Other') : o[1]) + '</span></label>').join('') + '</div>' +
+          (q.other ? '<input class="fld" data-other="' + q.id + '" maxlength="120" placeholder="' + L('اكتبها هنا', 'Write it here') + '" aria-label="' + L('أخرى', 'Other') + '" value="' + esc(a[q.id + '_t']) + '"' + (cur.includes('other') ? '' : ' hidden') + '>' : '');
         if (q.amt) b = '<input class="fld" data-amt inputmode="numeric" maxlength="9" placeholder="' + esc(q.amt) + '" aria-label="' + esc(q.amt) + '" value="' + esc(a[q.id + '_n']) + '" style="margin-bottom:8px">' + b;
-      } else if (q.type === 'select') b = '<select class="fld" data-v="' + q.id + '" aria-label="' + esc(q.q) + '"><option value="">اختر</option>' + q.o.map(o => '<option' + (v === o[0] ? ' selected' : '') + '>' + esc(o[0]) + '</option>').join('') + '</select>';
+      } else if (q.type === 'select') b = '<select class="fld" data-v="' + q.id + '" aria-label="' + esc(q.q) + '"><option value="">' + L('اختر', 'Choose') + '</option>' + q.o.map(o => '<option value="' + esc(o[0]) + '"' + (v === o[0] ? ' selected' : '') + '>' + esc(o[1]) + '</option>').join('') + '</select>';
       else if (q.type === 'text1') b = '<input class="fld" data-v="' + q.id + '" maxlength="120" aria-label="' + esc(q.q) + '" value="' + esc(v) + '">';
       else if (q.type === 'text') b = '<textarea class="fld" data-v="' + q.id + '" maxlength="1500" aria-label="' + esc(q.q) + '">' + esc(v) + '</textarea>';
       else if (q.type === 'scale') b = scale(nm(q), v) + ends(q.l);
       else if (q.type === 'grid') b = q.rows.map(r => '<div class="gr" data-row="' + r[0] + '"><b>' + esc(r[1]) + '</b><div class="sc">' + q.o.map(o => '<label' + (o[1].length > 3 ? ' class="w"' : '') + '><input type="radio" name="' + nm(q) + '_' + r[0] + '" value="' + o[0] + '"' + ((v || {})[r[0]] === o[0] ? ' checked' : '') + '><span>' + esc(o[1]) + '</span></label>').join('') + '</div></div>').join('');
-      else if (q.type === 'skills') b = P.skills.map(s => { const c = (v || {})[s[0]] || []; return '<div class="sk" data-sk="' + s[0] + '" role="group" aria-label="' + esc(s[1]) + '"><h3>' + esc(s[1]) + '</h3><p>' + esc(q.a) + '</p>' + scale('a_' + s[0], c[0], 'لا ينطبق') + ends(q.al) + (!q.b ? '</div>' :
-          '<div data-b' + (+c[0] >= 3 ? '' : ' hidden') + '><p>' + esc(q.b) + '</p>' + scale('b_' + s[0], c[1], F.key === 'emp' ? 'لا أعلم' : '') + ends(q.bl) + '</div></div>'); }).join('');
+      else if (q.type === 'skills') b = P.skills.map(s => { const c = (v || {})[s[0]] || []; return '<div class="sk" data-sk="' + s[0] + '" role="group" aria-label="' + esc(s[1]) + '"><h3>' + esc(s[1]) + '</h3><p>' + esc(q.a) + '</p>' + scale('a_' + s[0], c[0], L('لا ينطبق', 'Not applicable')) + ends(q.al) + (!q.b ? '</div>' :
+          '<div data-b' + (+c[0] >= 3 ? '' : ' hidden') + '><p>' + esc(q.b) + '</p>' + scale('b_' + s[0], c[1], F.key === 'emp' ? L('لا أعلم', "I don't know") : '') + ends(q.bl) + '</div></div>'); }).join('');
       return '<fieldset data-q="' + q.id + '">' + leg + b + '</fieldset>';
     }
     const vis = s => s.q.filter(q => S.shown(q, a));
     function draw() {
-      const L = steps(), s = L[st.step]; if (!s) return go(L.length - 1);
-      el.innerHTML = '<div class="prog"><div><span>' + esc(s.t) + '</span><span>صفحة ' + (st.step + 1) + ' من ' + L.length + '</span></div><div class="seg5" aria-hidden="true">' + L.map((x, i) => '<i class="' + (i < st.step ? 'done' : i === st.step ? 'cur' : '') + '"><b></b></i>').join('') + '</div><small class="cnt" aria-live="polite"></small></div>' +
-        (s.note ? '<p class="note">' + esc(s.note) + '</p>' : '') + '<form novalidate>' + s.q.map(field).join('') + '<p class="err" role="alert" hidden></p><div class="nav"><button type="button" class="btn alt" id="svB">السابق</button><button class="btn" id="svN">' + (st.step === L.length - 1 ? 'إرسال الإجابات' : 'التالي') + '</button></div></form>' + foot;
+      const SL = steps(), s = SL[st.step]; if (!s) return go(SL.length - 1);
+      el.innerHTML = '<div class="prog"><div><span>' + esc(s.t) + '</span><span>' + L('صفحة ' + (st.step + 1) + ' من ' + SL.length, 'Page ' + (st.step + 1) + ' of ' + SL.length) + '</span>' + LB() + '</div><div class="seg5" aria-hidden="true">' + SL.map((x, i) => '<i class="' + (i < st.step ? 'done' : i === st.step ? 'cur' : '') + '"><b></b></i>').join('') + '</div><small class="cnt" aria-live="polite"></small></div>' +
+        (s.note ? '<p class="note">' + esc(s.note) + '</p>' : '') + '<form novalidate>' + s.q.map(field).join('') + '<p class="err" role="alert" hidden></p><div class="nav"><button type="button" class="btn alt" id="svB">' + L('السابق', 'Back') + '</button><button class="btn" id="svN">' + (st.step === SL.length - 1 ? L('إرسال الإجابات', 'Send answers') : L('التالي', 'Next')) + '</button></div></form>' + foot;
       const f = el.querySelector('form'); sync(s);
       f.addEventListener('change', e => { read(e.target, s); sync(s); save(); recheck(s); });
       f.addEventListener('input', e => { const t = e.target; if (t.dataset.v || t.dataset.other || t.dataset.amt != null) { read(t, s); sync(s); save(); recheck(s); } });
@@ -100,7 +106,7 @@
       let n = 0, all = 0; units(s).forEach(u => { u.el.classList.toggle('ok', u.done); if (!u.opt) { all++; if (u.done) n++; } });
       const p = el.querySelector('.prog'); if (!p) return; p.classList.toggle('full', n === all);
       p.querySelector('.cur b').style.width = (all ? n / all * 100 : 100) + '%';
-      p.querySelector('.cnt').textContent = !all ? 'أسئلة هذه الصفحة اختيارية' : n === all ? '✓ اكتملت هذه الصفحة' : 'أجبت عن ' + n + ' من ' + all + ' في هذه الصفحة';
+      p.querySelector('.cnt').textContent = !all ? L('أسئلة هذه الصفحة اختيارية', 'The questions on this page are optional') : n === all ? L('✓ اكتملت هذه الصفحة', '✓ This page is complete') : L('أجبت عن ' + n + ' من ' + all + ' في هذه الصفحة', n + ' of ' + all + ' answered on this page');
     }
     const has = v => !(v == null || v === '' || (Array.isArray(v) && !v.length));
     const done = q => q.type === 'grid' ? q.rows.every(r => (a[q.id] || {})[r[0]]) : has(a[q.id]) || !!(q.amt && a[q.id + '_n']);
@@ -132,7 +138,7 @@
       el.querySelectorAll('.miss').forEach(x => x.classList.remove('miss'));
       const bad = missing(s), er = el.querySelector('.err'), n = bad.length;
       bad.forEach(x => { x.classList.add('miss'); if (x.dataset.sk) x.dataset.need = ((a.sk || {})[x.dataset.sk] || [])[0] == null ? '' : 'b'; });
-      er.hidden = !n; er.textContent = n === 1 ? 'بقيت إجابة واحدة في هذه الصفحة، وهي معلّمة بالأحمر.' : n === 2 ? 'بقيت إجابتان في هذه الصفحة، وهما معلّمتان بالأحمر.' : 'بقي في هذه الصفحة إجابات ناقصة عددها ' + n + '، وهي معلّمة بالأحمر.';
+      er.hidden = !n; er.textContent = n === 1 ? L('بقيت إجابة واحدة في هذه الصفحة، وهي معلّمة بالأحمر.', 'One answer is missing on this page. It is marked in red.') : EN() ? n + ' answers are missing on this page. They are marked in red.' : n === 2 ? 'بقيت إجابتان في هذه الصفحة، وهما معلّمتان بالأحمر.' : 'بقي في هذه الصفحة إجابات ناقصة عددها ' + n + '، وهي معلّمة بالأحمر.';
       return bad;
     }
     // بعد ظهور التنبيه تتحدث الرسالة مع كل إجابة، ولا تبقى رسالة قديمة
@@ -141,45 +147,51 @@
       harvest(s); const bad = flag(s), er = el.querySelector('.err');
       if (bad.length) { bad[0].scrollIntoView({ block: 'center' }); const i = bad[0].querySelector((bad[0].dataset.need === 'b' ? '[data-b] ' : '') + 'input,' + (bad[0].dataset.need === 'b' ? '[data-b] ' : '') + 'select,textarea'); if (i) i.focus({ preventScroll: true }); return; }
       if (st.step < steps().length - 1) return go(st.step + 1);
-      if (busy) return; busy = true; const b = el.querySelector('#svN'); b.disabled = true; b.textContent = 'جارٍ الإرسال…'; er.hidden = true;
+      if (busy) return; busy = true; const b = el.querySelector('#svN'); b.disabled = true; b.textContent = L('جارٍ الإرسال…', 'Sending…'); er.hidden = true;
       try {
-        const r = await opt.api.submit({ program: P.key, form: F.key, cid: st.cid, answers: clean(), src: opt.src || a.src || null, code: opt.code || null, secs: Math.min(86400, Math.round((Date.now() - (st.t0 || Date.now())) / 1000)), version: opt.rev || 0 });
-        if (!r.ok) { const w = { closed: 'الاستبانة مغلقة الآن.', used: 'سبق استخدام رابط الدعوة هذا.', busy: 'الضغط كبير الآن. انتظر دقيقة ثم أرسل مرة أخرى.' }[r.reason] || 'لم تُقبل الإجابات. حاول مرة أخرى.'; throw new Error(w); }
+        const r = await opt.api.submit({ program: P.key, form: F.key, cid: st.cid, answers: Object.assign(clean(), EN() ? { _lang: 'en' } : {}), src: opt.src || a.src || null, code: opt.code || null, secs: Math.min(86400, Math.round((Date.now() - (st.t0 || Date.now())) / 1000)), version: opt.rev || 0 });
+        if (!r.ok) { const w = { closed: L('الاستبانة مغلقة الآن.', 'The survey is closed now.'), used: L('سبق استخدام رابط الدعوة هذا.', 'This invitation link has already been used.'), busy: L('الضغط كبير الآن. انتظر دقيقة ثم أرسل مرة أخرى.', 'The survey is busy now. Wait a minute, then send again.') }[r.reason] || L('لم تُقبل الإجابات. حاول مرة أخرى.', 'The answers were not accepted. Try again.'); throw Object.assign(new Error(w), { known: 1 }); }
         put(KEY, null); put(DONE, 1); if (opt.history) history.replaceState({ sv: 'done' }, ''); alive = false; thanks();
-      } catch (e) { er.hidden = false; er.textContent = (e.message && /[؀-ۿ]/.test(e.message) ? e.message : 'تعذر الإرسال. تأكد من الإنترنت ثم اضغط مرة أخرى.') + ' إجاباتك محفوظة على جهازك.'; b.disabled = false; b.textContent = 'إرسال الإجابات'; }
+      } catch (e) { er.hidden = false; er.textContent = (e.known ? e.message : L('تعذر الإرسال. تأكد من الإنترنت ثم اضغط مرة أخرى.', 'Could not send. Check your internet connection, then press again.')) + L(' إجاباتك محفوظة على جهازك.', ' Your answers are kept on your device.'); b.disabled = false; b.textContent = L('إرسال الإجابات', 'Send answers'); }
       busy = false;
     }
     function thanks() {
-      if (opt.preview) return msg('انتهت المعاينة', 'لم تُحفظ أي إجابة.');
+      if (opt.preview) return msg(L('انتهت المعاينة', 'End of preview'), L('لم تُحفظ أي إجابة.', 'No answers were saved.'));
       const o = (opt.others || []).filter(k => !get('survey-' + k + '-' + F.key + (opt.demo ? '-demo' : '') + '-done'))[0];
-      msg('وصلت إجابتك، شكرًا لك', F.thanks || 'ستُعرض النتائج مجمعة في دراسة جدوى البرنامج.', o ? '<p>هل يهمك أيضًا برنامج «' + esc(S.programs[o].name) + '»؟ الإجابة عنه اختيارية.</p><button class="btn alt" id="svO">أجب عن البرنامج الآخر</button>' : '');
+      const nmO = o && (EN() ? S.english(S.programs[o]) : S.programs[o]).name;
+      msg(L('وصلت إجابتك، شكرًا لك', 'Your answers were received. Thank you.'), F.thanks || L('ستُعرض النتائج مجمعة في دراسة جدوى البرنامج.', 'Results will be presented in aggregate in the feasibility study.'), o ? '<p>' + L('هل يهمك أيضًا برنامج «' + esc(nmO) + '»؟ الإجابة عنه اختيارية.', 'Are you also interested in “' + esc(nmO) + '”? Answering about it is optional.') + '</p><button class="btn alt" id="svO">' + L('أجب عن البرنامج الآخر', 'Answer about the other program') + '</button>' : '');
       const b = el.querySelector('#svO'); if (b) b.onclick = () => opt.nav({ program: o, form: F.key }); if (opt.onDone) opt.onDone();
     }
-    if (get(DONE)) { thanks(); el.querySelector('h2').textContent = 'سبق أن أرسلت إجابتك عن هذا البرنامج من هذا الجهاز'; return; }
-    if (opt.history) { history.replaceState({ sv: -1 }, ''); root.addEventListener('popstate', e => { if (!alive || mine !== turn) return; const n = (e.state || {}).sv; if (typeof n === 'number') go(n, true); }); }
+    if (get(DONE)) { thanks(); el.querySelector('h2').textContent = L('سبق أن أرسلت إجابتك عن هذا البرنامج من هذا الجهاز', 'You have already answered about this program from this device'); return; }
+    const back = opt.resume != null && opt.resume >= 0;
+    if (opt.history) { if (!back) history.replaceState({ sv: -1 }, ''); root.addEventListener('popstate', e => { if (!alive || mine !== turn) return; const n = (e.state || {}).sv; if (typeof n === 'number') go(n, true); }); }
+    if (back) return go(opt.resume, true);
     st.step = -1; start();
   }
 
   /* المدخل: يسأل القاعدة عمّا هو معروض، ثم يعرض الاختيار أو يفتح الاستبانة مباشرة */
   async function open(el, opt) {
-    const say = (t, d, b) => { el.className = 'sv'; el.innerHTML = HEAD + '<div class="msg"><h2>' + esc(t) + '</h2><p>' + esc(d) + '</p>' + (b ? '<button class="btn">' + b + '</button>' : '') + '</div>'; };
-    turn++; const mine = turn; let r = opt.status;
-    if (!r) { el.className = 'sv'; el.innerHTML = HEAD + '<div class="msg"><p>جارٍ الفتح…</p></div>'; }
-    try { if (!r) r = await opt.api.status(opt.code); if (mine !== turn) return; if (opt.onStatus) opt.onStatus(r); } catch (e) { say('تعذر فتح الاستبيان', 'تأكد من الإنترنت ثم أعد المحاولة.', 'إعادة المحاولة'); el.querySelector('button').onclick = () => open(el, opt); return; }
-    r = Object.assign({}, r, { programs: r.programs.filter(p => S.programs[p.program]) }); const LP = {}; r.programs.forEach(p => { LP[p.program] = S.live(S.def(p.program, p.content)); });
+    const say = (t, d, b) => { el.className = 'sv'; el.innerHTML = HEAD() + '<div class="msg"><h2>' + esc(t) + '</h2><p>' + esc(d) + '</p>' + (b ? '<button class="btn">' + b + '</button>' : '') + '</div>'; };
+    turn++; const mine = turn; let r = opt.status; dress(el, opt);
+    el.onclick = e => { if (!e.target.closest('[data-lang]')) return; lang = L('en', 'ar'); try { localStorage.setItem('survey-lang', lang); } catch (x) {}
+      const s = el.querySelector('.prog') ? el.dataset.step : null; open(el, Object.assign({}, opt, { status: r, resume: s == null ? null : +s })); };
+    if (!r) { el.className = 'sv'; el.innerHTML = HEAD() + '<div class="msg"><p>' + L('جارٍ الفتح…', 'Opening…') + '</p></div>'; }
+    try { if (!r) r = await opt.api.status(opt.code); if (mine !== turn) return; if (opt.onStatus) opt.onStatus(r); } catch (e) { say(L('تعذر فتح الاستبيان', 'Could not open the survey'), L('تأكد من الإنترنت ثم أعد المحاولة.', 'Check your internet connection, then try again.'), L('إعادة المحاولة', 'Try again')); el.querySelector('.btn').onclick = () => open(el, opt); return; }
+    r = Object.assign({}, r, { programs: r.programs.filter(p => S.programs[p.program]) }); const LP = {}; r.programs.forEach(p => { const X = S.live(S.def(p.program, p.content)); LP[p.program] = EN() ? S.english(X) : X; });
     const form = ['emp', 'stu'].includes(opt.form) ? opt.form : null, used = r.used || [];
     const on = r.programs.filter(p => S.programs[p.program] && (form ? p[form] : p.emp || p.stu)).filter(p => !(form === 'emp' && used.includes(p.program)));
-    if (!on.length) return used.length ? say('سبق استخدام رابط الدعوة هذا', 'شكرًا لمشاركة جهتكم.') : say('الاستبيان غير متاح الآن', 'لم يبدأ استقبال الإجابات بعد، أو انتهت مدته.');
+    if (!on.length) return used.length ? say(L('سبق استخدام رابط الدعوة هذا', 'This invitation link has already been used'), L('شكرًا لمشاركة جهتكم.', 'Thank you for your organization\'s participation.')) : say(L('الاستبيان غير متاح الآن', 'The survey is not available now'), L('لم يبدأ استقبال الإجابات بعد، أو انتهت مدته.', 'It has not started receiving answers yet, or its period has ended.'));
     const cur = on.find(p => p.program === opt.program) || (on.length === 1 ? on[0] : null);
     if (cur && form) return mount(el, Object.assign({}, opt, { program: cur.program, form, def: LP[cur.program], rev: cur.rev, contact: cur.contact, others: on.filter(p => p !== cur).map(p => p.program) }));
     // ترتيب عشوائي حتى لا يستفيد برنامج من ظهوره أولًا
-    if (on.length > 1 && Math.random() < .5) on.reverse();
-    const band = (t, x) => HEAD + '<div class="band"><h1>' + esc(t) + '</h1><small>' + esc(x) + '</small></div>', card = (cls, d, t, x) => '<button class="' + cls + '" ' + d + '><b>' + esc(t) + '</b><span>' + esc(x) + '</span></button>';
-    if (!cur) { el.className = 'sv any'; el.innerHTML = band('استبيان برامج الدراسات العليا المقترحة', 'رأيك يساعد المعهد في اختيار البرنامج وتطويره') + '<p class="lead">أي البرنامجين أقرب إلى ' + (form === 'emp' ? 'عمل جهتكم' : 'اهتمامك') + '؟</p><nav class="pick">' + on.map(p => { const P = LP[p.program]; return card(P.key, 'data-p="' + P.key + '"', P.name, P.desc) }).join('') + '</nav><p class="fine">لو يهمك الاثنان، يمكنك الإجابة عن الثاني بعد إرسال الأول.</p>'; }
-    else { const P = LP[cur.program]; el.className = 'sv ' + P.key; el.innerHTML = band(P.name, 'برنامج مقترح' + (P.tag ? ': ' + P.tag : '')) + '<p class="lead">من أنت؟</p><nav class="pick">' + ['emp', 'stu'].filter(f => cur[f]).map(f => card(P.key, 'data-f="' + f + '"', f === 'emp' ? 'جهة عمل' : 'طالب أو خريج', P.forms[f].who)).join('') + '</nav>' + (on.length > 1 ? '<p style="margin-top:22px"><button class="btn alt" data-back>اختيار برنامج آخر</button></p>' : ''); }
+    if (opt.flip == null) opt.flip = Math.random() < .5; if (on.length > 1 && opt.flip) on.reverse();
+    const door = opt.admin ? '<p class="ft"><a href="' + esc(opt.admin) + '">' + L('دخول الإدارة', 'Admin sign-in') + '</a></p>' : '';
+    const band = (t, x) => HEAD() + '<div class="band"><small>' + L('بوابة الاستبيانات', 'Survey Portal') + '</small><h1>' + esc(t) + '</h1><small>' + esc(x) + '</small></div>', card = (cls, d, t, x) => '<button class="' + cls + '" ' + d + '><b>' + esc(t) + '</b><span>' + esc(x) + '</span></button>';
+    if (!cur) { el.className = 'sv any'; el.innerHTML = band(L('استبيان برامج الدراسات العليا المقترحة', 'Survey on Proposed Postgraduate Programs'), L('رأيك يساعد المعهد في اختيار البرنامج وتطويره', 'Your opinion helps the institute choose and develop the program')) + '<p class="lead">' + L('أي البرنامجين أقرب إلى ' + (form === 'emp' ? 'عمل جهتكم' : 'اهتمامك') + '؟', 'Which of the two programs is closer to ' + (form === 'emp' ? 'your organization\'s work' : 'your interests') + '?') + '</p><nav class="pick">' + on.map(p => { const P = LP[p.program]; return card(P.key, 'data-p="' + P.key + '"', P.name, P.desc) }).join('') + '</nav><p class="fine">' + L('لو يهمك الاثنان، يمكنك الإجابة عن الثاني بعد إرسال الأول.', 'If both interest you, you can answer about the second after sending the first.') + '</p>' + door; }
+    else { const P = LP[cur.program]; el.className = 'sv ' + P.key; el.innerHTML = band(P.name, L('برنامج مقترح', 'Proposed program') + (P.tag ? ': ' + P.tag : '')) + '<p class="lead">' + L('من أنت؟', 'Who are you?') + '</p><nav class="pick">' + ['emp', 'stu'].filter(f => cur[f]).map(f => card(P.key, 'data-f="' + f + '"', f === 'emp' ? L('جهة عمل', 'Employer') : L('طالب أو خريج', 'Student or graduate'), P.forms[f].who)).join('') + '</nav>' + (on.length > 1 ? '<p style="margin-top:22px"><button class="btn alt" data-back>' + L('اختيار برنامج آخر', 'Choose another program') + '</button></p>' : '') + door; }
     el.querySelectorAll('[data-p]').forEach(b => { b.onclick = () => opt.nav({ program: b.dataset.p, form }); });
     el.querySelectorAll('[data-f]').forEach(b => { b.onclick = () => opt.nav({ program: cur.program, form: b.dataset.f }); });
     const bk = el.querySelector('[data-back]'); if (bk) bk.onclick = () => opt.nav({ program: null, form });
   }
-  root.SurveyApp = { open, esc, contact };
+  root.SurveyApp = { open, esc, contact, HEAD: head(true) };
 })(window);

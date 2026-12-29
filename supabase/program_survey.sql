@@ -35,6 +35,11 @@ create table if not exists public.survey_invites (
   code text not null unique, org text not null,
   created_at timestamptz not null default now(), sent_at timestamptz, answered text[] not null default '{}');
 
+-- من يضيفهم المدير للاطلاع على التقارير فقط
+create table if not exists public.survey_viewers (email text primary key check (email = lower(email) and email like '%_@_%.__%'), added_at timestamptz not null default now());
+alter table public.survey_viewers enable row level security;
+revoke all on public.survey_viewers from anon, authenticated;
+
 alter table public.survey_programs  enable row level security;
 alter table public.survey_responses enable row level security;
 alter table public.survey_invites   enable row level security;
@@ -71,11 +76,31 @@ begin
   return json_build_object('ok', true);
 end $$;
 
+-- الصلاحية: owner المدير، viewer من أضافه المدير ودخل بحساب Google نفسه، وnull لغيرهما
+create or replace function public.survey_access()
+returns text language sql stable security definer set search_path = public as $$
+  select case when coalesce(public.is_app_owner(), false) then 'owner'
+    when exists (select 1 from auth.identities i join survey_viewers v on v.email = lower(i.identity_data->>'email') where i.user_id = auth.uid() and i.provider = 'google') then 'viewer' end;
+$$;
+
+create or replace function public.survey_viewer_set(p_email text, p_on boolean)
+returns boolean language plpgsql security definer set search_path = public as $$
+begin
+  if not coalesce(public.is_app_owner(), false) then raise exception 'not_owner'; end if;
+  if p_on then insert into survey_viewers (email) values (lower(trim(p_email))) on conflict do nothing; else delete from survey_viewers where email = lower(trim(p_email)); end if;
+  return true;
+end $$;
+
 create or replace function public.survey_admin_get()
 returns json language plpgsql stable security definer set search_path = public as $$
 begin
+  if public.survey_access() = 'viewer' then       -- دون أسماء الجهات ودون الدعوات
+    return json_build_object('programs', (select json_agg(s order by s.program) from survey_programs s), 'invites', '[]'::json, 'viewers', '[]'::json,
+      'responses', coalesce((select json_agg(r order by r.at desc) from (select id, program, form, answers - 'org' as answers, source, secs, version, phase, at, excluded from survey_responses) r), '[]'::json));
+  end if;
   if not coalesce(public.is_app_owner(), false) then raise exception 'not_owner'; end if;
   return json_build_object(
+    'viewers', coalesce((select json_agg(email order by email) from survey_viewers), '[]'::json),
     'programs', (select json_agg(s order by s.program) from survey_programs s),
     'responses', coalesce((select json_agg(r order by r.at desc) from (select id, program, form, answers, source, secs, version, phase, at, excluded from survey_responses) r), '[]'::json),
     'invites', coalesce((select json_agg(i order by i.created_at desc, i.org) from survey_invites i), '[]'::json));
@@ -96,7 +121,7 @@ begin
   update survey_programs set emp_open = coalesce((p_set->>'emp_open')::boolean, emp_open), stu_open = coalesce((p_set->>'stu_open')::boolean, stu_open),
     phase = coalesce(p_set->>'phase', phase), emp_target = coalesce((p_set->>'emp_target')::int, emp_target), stu_target = coalesce((p_set->>'stu_target')::int, stu_target),
     min_cohort = (p_set->>'min_cohort')::int,
-    contact = case when jsonb_typeof(p_set->'contact') = 'object' then jsonb_build_object('name', left(p_set#>>'{contact,name}', 80), 'email', left(p_set#>>'{contact,email}', 120), 'phone', left(p_set#>>'{contact,phone}', 25)) else contact end, updated_at = now() where program = p_program;
+    contact = case when jsonb_typeof(p_set->'contact') = 'object' then jsonb_build_object('name', left(p_set#>>'{contact,name}', 80), 'name_en', left(p_set#>>'{contact,name_en}', 80), 'email', left(p_set#>>'{contact,email}', 120), 'phone', left(p_set#>>'{contact,phone}', 25)) else contact end, updated_at = now() where program = p_program;
   return found;
 end $$;
 
@@ -146,8 +171,8 @@ begin
   delete from survey_invites where id = p_id; return found;
 end $$;
 
-revoke execute on function public.survey_admin_get(), public.survey_admin_show(text[]), public.survey_admin_set(text, jsonb), public.survey_admin_content(text, jsonb), public.survey_admin_exclude(uuid, boolean),
+revoke execute on function public.survey_access(), public.survey_viewer_set(text, boolean), public.survey_admin_get(), public.survey_admin_show(text[]), public.survey_admin_set(text, jsonb), public.survey_admin_content(text, jsonb), public.survey_admin_exclude(uuid, boolean),
   public.survey_invite_add(jsonb), public.survey_invite_sent(uuid), public.survey_invite_delete(uuid) from public, anon;
 grant execute on function public.survey_status(text), public.survey_submit(text, text, uuid, jsonb, text, text, int, int) to anon, authenticated;
-grant execute on function public.survey_admin_get(), public.survey_admin_show(text[]), public.survey_admin_set(text, jsonb), public.survey_admin_content(text, jsonb), public.survey_admin_exclude(uuid, boolean),
+grant execute on function public.survey_access(), public.survey_viewer_set(text, boolean), public.survey_admin_get(), public.survey_admin_show(text[]), public.survey_admin_set(text, jsonb), public.survey_admin_content(text, jsonb), public.survey_admin_exclude(uuid, boolean),
   public.survey_invite_add(jsonb), public.survey_invite_sent(uuid), public.survey_invite_delete(uuid) to authenticated;

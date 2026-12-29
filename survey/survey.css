@@ -20,7 +20,7 @@ fieldset{border:0;padding:0;margin:28px 0 0}legend{font-weight:700;font-size:19p
 .op{display:flex;align-items:center;gap:12px;border:1.5px solid var(--line);border-radius:10px;padding:9px 14px;min-height:48px;cursor:pointer;line-height:1.4}
 .op input{width:20px;height:20px;accent-color:var(--c);flex:none;margin:0}.op:has(:checked){border-color:var(--c);background:color-mix(in srgb,var(--c) 8%,#fff);font-weight:700}.op:has(:disabled){opacity:.45}
 .fld{width:100%;border:1.5px solid var(--line);border-radius:10px;padding:10px 14px;min-height:48px;background:#fff}textarea.fld{min-height:110px}.ops+.fld{margin-top:8px}
-.sc{display:flex;gap:6px;direction:rtl}.sc label{flex:1;position:relative;cursor:pointer}.sc input{position:absolute;inset:0;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}
+.sc{display:flex;gap:6px}.sc label{flex:1;position:relative;cursor:pointer}.sc input{position:absolute;inset:0;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}
 .sc span{display:grid;place-items:center;min-height:46px;border:1.5px solid var(--line);border-radius:9px;font-weight:700}.sc label.w{flex:1.7}.sc label.w span{font-size:14px;font-weight:500;text-align:center;line-height:1.2}
 .sc input:checked+span{background:var(--c);border-color:var(--c);color:#fff}.sc input:focus-visible+span{outline:3px solid #f2a600;outline-offset:2px}
 .ends{display:flex;justify-content:space-between;font-size:14px;color:var(--mut);margin-top:4px}
@@ -41,3 +41,5 @@ button,label,.op,select{touch-action:manipulation;-webkit-tap-highlight-color:tr
 .new{background:#fff3d1;border-radius:12px;padding:12px 14px 14px;box-shadow:inset 0 0 0 2px #d98a00;animation:nw .45s}.new::before{content:"سؤال إضافي ظهر بسبب إجابتك";display:block;color:#7a4b00;font-weight:700;font-size:15px;margin-bottom:8px}[data-b].new{margin-top:10px}[data-b].new p{margin-top:0;color:var(--ink);font-weight:700}
 .new .op,.new .sc span,.new .fld{background:#fff}.new .sc input:checked+span{background:var(--c)}fieldset.new>legend{float:inline-start;width:100%}fieldset.new>legend+*{clear:both}
 @keyframes nw{from{opacity:0;transform:translateY(-8px)}}
+.lb{text-align:end;padding-top:10px}.lng{border:1.5px solid var(--line);background:#fff;color:var(--ink);border-radius:99px;padding:4px 16px;min-height:40px;font-weight:700;font-size:15px;cursor:pointer;font-family:Almarai,Inter,sans-serif}.prog .lng{min-height:36px;padding:2px 12px;font-size:14px}.prog>div:first-child{align-items:center;gap:10px}.prog>div:first-child span:first-child{flex:1}
+[lang=en]{font-family:Inter,"Segoe UI",Arial,sans-serif}[lang=en] .miss::after{content:"You have not answered this question yet"}[lang=en] .sk.miss[data-need=b]::after{content:"You answered the first question. The second one for this skill is missing"}[lang=en] .new::before{content:"An extra question that appeared because of your answer"}[dir=ltr] .sk.miss,[dir=ltr] .gr.miss{box-shadow:inset 4px 0 0 var(--bad)}
